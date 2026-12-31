@@ -36,29 +36,35 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = (n) => pg.screenshot({ path: `tests/out/${n}.png` });
 const txt = (s) => pg.$eval(s, (e) => e.textContent);
 const loaded = () => pg.waitForFunction(() => document.querySelector('#loading').hidden && document.querySelector('.page canvas'));
+const isBare = () => pg.$eval('#reader', (e) => e.classList.contains('bare'));
+const page = async () => { await loaded(); assert.ok(await isBare(), 'ouverture en plein écran'); };
+const menus = async () => { await page(); await wait(350); await pg.touchscreen.tap(200, 400); await wait(650); assert.ok(!(await isBare()), 'menus affichés'); };
 const openFile = async (f) => { const [c] = await Promise.all([pg.waitForFileChooser(), pg.tap('#openBtn')]); await c.accept([`tests/out/${f}`]); };
 const ok = (m) => console.log('ok  ' + m);
 await shot('0-vide');
 
-await openFile('Rapport annuel.pdf'); await loaded();
-assert.equal(await txt('#pageBtn'), '1 / 20'); ok('ouvrir un PDF');
+await openFile('Rapport annuel.pdf'); await menus();
+assert.equal(await txt('#pageBtn'), '1 / 20'); ok('ouvrir un PDF en plein écran, menus au toucher');
+const y0 = await pg.$eval('.page', (e) => e.getBoundingClientRect().top); await pg.touchscreen.tap(200, 400); await wait(650); assert.ok(await isBare()); await shot('10-plein');
+assert.equal(await pg.$eval('.page', (e) => e.getBoundingClientRect().top), y0); assert.equal(await pg.$eval('#back', (e) => getComputedStyle(e).visibility), 'hidden');
+await pg.touchscreen.tap(200, 400); await wait(650); assert.ok(!(await isBare())); ok('second toucher : menus masqués, page immobile');
 await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 12; }); await pg.tap('#sheet .primary'); await wait(400);
 assert.equal(await txt('#pageBtn'), '12 / 20'); ok('aller à la page 12');
 await pg.tap('#markBtn'); await pg.tap('#favBtn'); await wait(800); await shot('1-lecture');
 await pg.tap('#back'); await pg.waitForSelector('.hit');
 assert.match(await txt('.hit small'), /12 sur 20/); assert.ok(await pg.$('.hit img')); ok('liste : page atteinte et vignette');
-await pg.reload(); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(400);
+await pg.reload(); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await menus(); await wait(400);
 assert.equal(await txt('#pageBtn'), '12 / 20'); assert.ok(await pg.$('#markBtn.on')); assert.ok(await pg.$('#favBtn.on')); ok('reprise à la page 12 après redémarrage');
 
 await pg.tap('#slider'); await wait(300); // milieu de la barre
 await pg.tap('#marksBtn'); await pg.waitForSelector('#sheet [data-v="12"]'); await wait(250); await pg.tap('#sheet [data-v="12"]'); await wait(300);
 assert.equal(await txt('#pageBtn'), '12 / 20'); ok('marque-page');
 await pg.tap('#findBtn'); await pg.type('#findInput', 'bonjour'); await pg.waitForFunction(() => /sur 20/.test(document.querySelector('#findCount').textContent));
-const c1 = await txt('#findCount'); await pg.tap('#findNext'); await wait(500); assert.notEqual(await txt('#findCount'), c1); assert.ok(await pg.$('.highlight.selected')); await shot('2-recherche'); ok('recherche : ' + c1);
+const c1 = await txt('#findCount'); await pg.tap('#findNext'); await wait(500); assert.notEqual(await txt('#findCount'), c1); assert.ok(await pg.evaluate(() => document.querySelector('.highlight.selected').getBoundingClientRect().top >= document.querySelector('#bars').getBoundingClientRect().bottom), 'résultat caché par les menus'); await shot('2-recherche'); ok('recherche : ' + c1);
 await pg.tap('#findClose');
 // Taille de police du téléphone agrandie : le surlignage doit rester exactement sur le mot.
 const spot = async () => { await pg.tap('#findBtn'); await pg.type('#findInput', 'page'); await pg.waitForSelector('.highlight.selected'); await wait(500); const r = await pg.$eval('.highlight.selected', (e) => { const a = e.getBoundingClientRect(), b = e.closest('.page').getBoundingClientRect(); return [a.x - b.x, a.width]; }); await pg.tap('#findClose'); return r; };
-const reopen = async () => { await pg.tap('#back'); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(500); };
+const reopen = async () => { await pg.tap('#back'); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await menus(); await wait(500); };
 const a0 = await spot();
 const css = await pg.addStyleTag({ content: '.textLayer span{font-size:calc(1.17*var(--text-scale-factor)*var(--font-height))!important}' });
 await reopen(); const a1 = await spot(); await css.evaluate((e) => e.remove()); await reopen();
@@ -73,18 +79,18 @@ await pg.touchscreen.tap(200, 400); await pg.touchscreen.tap(200, 400); await wa
 await pg.touchscreen.tap(200, 400); await pg.touchscreen.tap(200, 400); await wait(500); assert.ok(await w() > 700); ok('double appui');
 const left = await txt('#pageBtn'); await pg.tap('#back');
 
-await openFile('Formats melanges.pdf'); await loaded(); await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 21; }); await pg.tap('#sheet .primary'); await wait(900); await pg.tap('#back');
-await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(900); assert.equal(await txt('#pageBtn'), '21 / 30'); ok('reprise avec pages de tailles différentes');
+await openFile('Formats melanges.pdf'); await menus(); await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 21; }); await pg.tap('#sheet .primary'); await wait(900); await pg.tap('#back');
+await pg.waitForSelector('.hit'); await pg.tap('.hit'); await menus(); await wait(900); assert.equal(await txt('#pageBtn'), '21 / 30'); ok('reprise avec pages de tailles différentes');
 await pg.setViewport({ width: 800, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(700); assert.equal(await txt('#pageBtn'), '21 / 30'); await shot('4-paysage');
 await pg.setViewport({ width: 390, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(500); ok('rotation'); await pg.tap('#back');
 
-await openFile('Scan.pdf'); await loaded(); await pg.tap('#findBtn'); await pg.type('#findInput', 'mot'); await pg.waitForFunction(() => /scan/.test(document.querySelector('#toast').textContent)); ok('scan sans texte signalé');
+await openFile('Scan.pdf'); await menus(); await pg.tap('#findBtn'); await pg.type('#findInput', 'mot'); await pg.waitForFunction(() => /scan/.test(document.querySelector('#toast').textContent)); ok('scan sans texte signalé');
 await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 2; }); await pg.tap('#sheet .primary'); await wait(800); await pg.tap('#back');
 assert.match(await txt('.hit small'), /jusqu/); ok('dernière page = lu jusqu’au bout');
 for (const f of ['Faux.pdf', 'Casse.pdf']) { await pg.$eval('#toast', (e) => { e.textContent = ''; }); await openFile(f); await pg.waitForFunction(() => /endommagé/.test(document.querySelector('#toast').textContent)); assert.equal((await pg.$$('[data-id]')).length, 3); } ok('fichiers invalides refusés');
-await openFile('Rapport annuel.pdf'); await loaded(); await wait(300); assert.equal(await txt('#pageBtn'), left); await pg.tap('#back'); assert.equal((await pg.$$('[data-id]')).length, 3); ok('pas de doublon');
+await openFile('Rapport annuel.pdf'); await menus(); await wait(300); assert.equal(await txt('#pageBtn'), left); await pg.tap('#back'); assert.equal((await pg.$$('[data-id]')).length, 3); ok('pas de doublon');
 await pg.tap('#tabFav'); assert.equal((await pg.$$('[data-id]')).length, 1); await shot('5-favoris'); await pg.tap('#tabRecent'); ok('favoris'); await wait(3300); await shot('6-liste');
-await pg.tap('.hit'); await loaded(); await pg.evaluate(() => { window.got = {}; navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { got.share = [f.name, f.type, f.size]; }; HTMLAnchorElement.prototype.click = function () { got.save = this.download; }; });
+await pg.tap('.hit'); await menus(); await pg.evaluate(() => { window.got = {}; navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { got.share = [f.name, f.type, f.size]; }; HTMLAnchorElement.prototype.click = function () { got.save = this.download; }; });
 await pg.tap('#moreBtn'); await wait(250); await shot('9-actions'); await pg.tap('#sheet [data-v=share]'); await pg.waitForFunction(() => got.share);
 const g = await pg.evaluate(() => got.share); assert.equal(g[0], 'Rapport annuel.pdf'); assert.equal(g[1], 'application/pdf'); assert.ok(g[2] > 1000); ok('partager');
 await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=save]'); await pg.waitForFunction(() => got.save === 'Rapport annuel.pdf' && /enregistr/.test(document.querySelector('#toast').textContent)); ok('enregistrer une copie');

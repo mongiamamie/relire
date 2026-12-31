@@ -76,3 +76,9 @@ button.danger{color:var(--accent)}.primary.danger{background:var(--accent);color
 @media(prefers-reduced-motion:reduce){*,*::before{animation:none!important}}
 .stack{display:grid;gap:6px;margin-top:18px}.stack button{min-height:48px;text-align:center;justify-content:center}
 .textLayer{--text-scale-factor:calc(var(--total-scale-factor)*var(--min-font-size)/var(--text-zoom,1))!important}
+#reader{position:relative}
+#bars,#reader footer{position:absolute;left:0;right:0;z-index:5;background:var(--bg);transition:transform .2s ease-out,visibility .2s}
+#bars{top:0}#reader footer{bottom:0}
+#reader.bare #bars{transform:translateY(-100%);visibility:hidden}
+#reader.bare footer{transform:translateY(100%);visibility:hidden}
+@media(prefers-reduced-motion:reduce){#bars,#reader footer{transition:none}}

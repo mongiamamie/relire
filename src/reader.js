@@ -1,3 +1,4 @@
+import { SystemBars } from '@capacitor/core';
 import { pdfjs, openPdf } from './pdf.js';
 import * as store from './store.js';
 import * as files from './files.js';
@@ -31,6 +32,18 @@ let saveTimer;
 let session = 0;
 let onExit;
 
+// Plein écran : les menus se superposent à la page, qui ne bouge donc pas quand ils apparaissent.
+const bare = () => $('reader').classList.contains('bare');
+function menus(on, system = on) {
+  if (!on) closeFind();
+  $('reader').classList.toggle('bare', !on);
+  SystemBars[system ? 'show' : 'hide']().catch(() => {}); // sans effet dans un navigateur
+}
+function hint() {
+  const n = store.getPrefs().hints ?? 0;
+  if (n < 3 && bare()) { toast(t('tapHint')); store.setPrefs({ hints: n + 1 }); }
+}
+
 function flush() {
   clearTimeout(saveTimer);
   if (cur && pending) store.update(cur.id, pending);
@@ -62,7 +75,7 @@ function restore() {
     viewer.scrollPageIntoView({ pageNumber: cur.page, destArray: cur.top == null ? null : [null, { name: 'XYZ' }, null, cur.top, null] });
   }
 }
-bus.on('pagesinit', () => { restore(); ready = true; $('loading').hidden = true; syncBar(); });
+bus.on('pagesinit', () => { restore(); ready = true; $('loading').hidden = true; syncBar(); hint(); });
 bus.on('pagesloaded', () => { if (cur && !touched && !viewer.hasEqualPageSizes) restore(); });
 bus.on('pagechanging', syncBar);
 bus.on('updateviewarea', ({ location }) => {
@@ -90,6 +103,7 @@ export async function open(id) {
   cur = store.find(id);
   ready = touched = false;
   $('home').hidden = true; $('reader').hidden = false; $('loading').hidden = false;
+  menus(false);
   $('docName').textContent = cur.name;
   labels(); syncBar();
   try {
@@ -123,7 +137,8 @@ export async function open(id) {
 export async function close(leave = true) {
   session++;
   flush();
-  closeFind();
+  clearTimeout(tapTimer);
+  menus(false, true);
   cur = null; ready = false; pdf = null;
   const old = task; task = null;
   viewer.setDocument(null); links.setDocument(null, null);
@@ -186,7 +201,9 @@ bus.on('updatefindcontrolstate', count);
 
 // Zoom : pincement et double appui
 const spread = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-let pinch = 0, lastTap = 0, tapAt = null;
+let pinch = 0, lastTap = 0, tapAt = null, downAt = 0, lastTouch = 0, selecting = false, tapTimer;
+// Un toucher simple attend de savoir s'il est suivi d'un second (zoom).
+const toggle = () => { if (cur && $('findBar').hidden) menus(bare()); };
 function zoom(f, x, y) {
   const s = viewer.currentScale;
   const base = box.clientWidth / (viewer.getPageView(viewer.currentPageNumber - 1).viewport.width / s);
@@ -197,7 +214,7 @@ function zoom(f, x, y) {
 }
 function touch(e) {
   touched = true;
-  if (e.type === 'touchstart') { pinch = e.touches.length === 2 ? spread(e) : 0; if (e.touches.length === 1) tapAt = [e.touches[0].clientX, e.touches[0].clientY]; else tapAt = null; return; }
+  if (e.type === 'touchstart') { downAt = e.timeStamp; selecting = !getSelection().isCollapsed; clearTimeout(tapTimer); pinch = e.touches.length === 2 ? spread(e) : 0; if (e.touches.length === 1) tapAt = [e.touches[0].clientX, e.touches[0].clientY]; else tapAt = null; return; }
   if (e.type === 'touchmove') {
     if (tapAt && Math.hypot(e.touches[0].clientX - tapAt[0], e.touches[0].clientY - tapAt[1]) > 12) tapAt = null;
     if (!pinch || e.touches.length !== 2) return;
@@ -208,13 +225,14 @@ function touch(e) {
     pinch = d;
     return;
   }
+  lastTouch = e.timeStamp;
   if (e.touches.length) return;
   pinch = 0;
   if (!tapAt || e.target.closest?.('a')) { lastTap = 0; return; }
   if (e.timeStamp - lastTap < 300) {
     e.preventDefault(); lastTap = 0;
     if (fit) zoom(2, ...tapAt); else { viewer.currentScaleValue = 'page-width'; fit = true; }
-  } else lastTap = e.timeStamp;
+  } else if (e.timeStamp - downAt < 350 && !selecting) { lastTap = e.timeStamp; tapTimer = setTimeout(toggle, 300); } else lastTap = 0;
 }
 
 export function init(exit) {
@@ -253,7 +271,12 @@ export function init(exit) {
   $('findBar').onsubmit = (e) => { e.preventDefault(); query('again'); $('findInput').blur(); };
   for (const k of ['touchstart', 'touchmove', 'touchend']) box.addEventListener(k, touch, { passive: false });
   box.addEventListener('wheel', () => { touched = true; }, { passive: true });
-  new ResizeObserver(() => { if (ready && fit) viewer.currentScaleValue = 'page-width'; }).observe(box);
+  // Souris et lecteurs d'écran ; le clic qui suit un toucher est déjà traité.
+  box.addEventListener('click', (e) => { if (e.timeStamp - lastTouch > 700 && !e.target.closest('a') && getSelection().isCollapsed) toggle(); });
+  let width = 0;
+  new ResizeObserver(() => { if (ready && fit && width !== box.clientWidth) viewer.currentScaleValue = 'page-width'; width = box.clientWidth; }).observe(box);
+  // Le résultat trouvé doit s'arrêter sous les menus, pas derrière.
+  new ResizeObserver(() => { box.style.scrollPaddingTop = `${$('bars').offsetHeight + 12}px`; }).observe($('bars'));
   addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 }
 export const isOpen = () => Boolean(cur);
