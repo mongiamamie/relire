@@ -1,0 +1,237 @@
+import { pdfjs, openPdf } from './pdf.js';
+import * as store from './store.js';
+import * as files from './files.js';
+import * as actions from './actions.js';
+import { t } from './i18n.js';
+import { $, icon, setIcon, sheet, ask, toast } from './ui.js';
+
+// pdf_viewer.mjs lit globalThis.pdfjsLib : on ne le charge qu'après pdf.js.
+globalThis.pdfjsLib = pdfjs;
+const V = await import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
+
+const box = $('viewerContainer');
+const bus = new V.EventBus();
+const links = new V.PDFLinkService({ eventBus: bus, externalLinkTarget: 2, externalLinkRel: 'noopener noreferrer' });
+const finder = new V.PDFFindController({ linkService: links, eventBus: bus });
+const viewer = new V.PDFViewer({
+  container: box, viewer: $('viewer'), eventBus: bus, linkService: links, findController: finder,
+  removePageBorders: true, textLayerMode: 1, annotationMode: pdfjs.AnnotationMode.ENABLE,
+  annotationEditorMode: pdfjs.AnnotationEditorType.DISABLE, maxCanvasPixels: 5242880,
+});
+links.setViewer(viewer);
+
+let cur = null;      // entrée de la bibliothèque
+let task = null;     // chargement PDF.js
+let pdf = null;
+let ready = false;   // la position a été rétablie : on peut l'enregistrer
+let touched = false; // l'utilisateur a déjà bougé
+let fit = true;      // zoom ajusté à la largeur
+let pending = null;
+let saveTimer;
+let session = 0;
+let onExit;
+
+function flush() {
+  clearTimeout(saveTimer);
+  if (cur && pending) store.update(cur.id, pending);
+  pending = null;
+}
+function syncBar() {
+  if (!cur) return;
+  const p = viewer.currentPageNumber || 1;
+  $('slider').value = p;
+  $('slider').setAttribute('aria-valuetext', t('pageOf', { p, t: cur.pages }));
+  $('pageBtn').textContent = `${p} / ${cur.pages || '…'}`;
+  const on = cur.marks.includes(p);
+  setIcon($('markBtn'), 'ribbon', t(on ? 'markDel' : 'markAdd'), on);
+  $('ticks').innerHTML = cur.pages > 1 ? cur.marks.map((m) => `<i style="left:${((m - 1) / (cur.pages - 1)) * 100}%"></i>`).join('') : '';
+}
+function labels() {
+  setIcon($('back'), 'back', t('back')); setIcon($('findBtn'), 'search', t('find'));
+  setIcon($('favBtn'), 'star', t(cur.fav ? 'favDel' : 'favAdd'), cur.fav);
+  setIcon($('marksBtn'), 'marks', t('marks')); setIcon($('moreBtn'), 'more', t('opts'));
+  setIcon($('findPrev'), 'up', t('prev')); setIcon($('findNext'), 'down', t('next')); setIcon($('findClose'), 'x', t('close'));
+  $('findInput').placeholder = t('findPh'); $('findInput').setAttribute('aria-label', t('findPh'));
+  $('slider').setAttribute('aria-label', t('slider'));
+  $('pageBtn').setAttribute('aria-label', t('go'));
+}
+function restore() {
+  viewer.currentScaleValue = 'page-width';
+  fit = true;
+  if (cur.page > 1 || cur.top != null) {
+    viewer.scrollPageIntoView({ pageNumber: cur.page, destArray: cur.top == null ? null : [null, { name: 'XYZ' }, null, cur.top, null] });
+  }
+}
+bus.on('pagesinit', () => { restore(); ready = true; $('loading').hidden = true; syncBar(); });
+bus.on('pagesloaded', () => { if (cur && !touched && !viewer.hasEqualPageSizes) restore(); });
+bus.on('pagechanging', syncBar);
+bus.on('updateviewarea', ({ location }) => {
+  if (!ready || !cur) return;
+  pending = { page: location.pageNumber, top: location.top };
+  // La dernière page d'un document compte comme atteinte dès que le bas est visible.
+  if (box.scrollHeight - box.scrollTop - box.clientHeight < 4) pending = { page: cur.pages, top: cur.pages === location.pageNumber ? location.top : null };
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
+});
+
+async function makeThumb(doc, id) {
+  try {
+    const page = await doc.getPage(1);
+    const vp = page.getViewport({ scale: 280 / page.getViewport({ scale: 1 }).width });
+    const c = document.createElement('canvas');
+    c.width = 280; c.height = Math.min(Math.round(vp.height), 420);
+    await page.render({ canvas: c, viewport: vp, background: '#fff' }).promise;
+    if (store.find(id)) await store.setThumb(id, c.toDataURL('image/jpeg', 0.8));
+  } catch { /* sans vignette, la liste reste utilisable */ }
+}
+
+export async function open(id) {
+  if (cur) await close(false);
+  const me = ++session;
+  cur = store.find(id);
+  ready = touched = false;
+  $('home').hidden = true; $('reader').hidden = false; $('loading').hidden = false;
+  $('docName').textContent = cur.name;
+  labels(); syncBar();
+  try {
+    const data = await files.read(id);
+    if (me !== session) return;
+    task = openPdf(data);
+    const mine = task;
+    task.onPassword = async (give, reason) => {
+      store.update(id, { locked: true });
+      const bad = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD;
+      const pw = await ask({ title: t('pwT'), text: t(bad ? 'pwBad' : 'pwP'), type: 'password', label: t('pw'), ok: t('ok') });
+      if (me !== session) return;
+      if (pw === null) { close(); mine.destroy(); } else give(pw);
+    };
+    const doc = await task.promise;
+    if (me !== session) { mine.destroy(); return; }
+    pdf = doc;
+    store.update(id, { pages: pdf.numPages, page: Math.min(cur.page, pdf.numPages), openedAt: Date.now() });
+    $('slider').max = pdf.numPages;
+    viewer.setDocument(pdf); links.setDocument(pdf, null);
+    if (!store.thumb(id)) makeThumb(pdf, id);
+  } catch (e) {
+    if (me !== session) return;
+    const fresh = !cur.pages;
+    await close();
+    if (fresh) { await store.remove(id); files.remove(id).catch(() => {}); onExit(); }
+    toast(t(/GONE|not found|fetch/i.test(e?.message) ? 'errGone' : 'errOpen'));
+  }
+}
+
+export async function close(leave = true) {
+  session++;
+  flush();
+  closeFind();
+  cur = null; ready = false; pdf = null;
+  const old = task; task = null;
+  viewer.setDocument(null); links.setDocument(null, null);
+  if (leave) { $('reader').hidden = true; $('home').hidden = false; onExit(); }
+  await old?.destroy().catch(() => {});
+}
+
+// Recherche
+let state = null;
+const query = (type, prev = false) => bus.dispatch('find', {
+  source: window, type, query: $('findInput').value, caseSensitive: false, entireWord: false,
+  highlightAll: true, findPrevious: prev, matchDiacritics: false,
+});
+function closeFind() {
+  if ($('findBar').hidden) return false;
+  $('findBar').hidden = true; $('findInput').value = ''; $('findCount').textContent = '';
+  bus.dispatch('findbarclose', { source: window });
+  return true;
+}
+async function count({ matchesCount: m, state: s }) {
+  if (s !== undefined) state = s;
+  const q = $('findInput').value;
+  if (!q.trim()) { $('findCount').textContent = ''; return; }
+  if (m?.total) { $('findCount').textContent = t('count', { c: m.current, t: m.total }); return; }
+  if (state !== V.FindState.NOT_FOUND) return;
+  $('findCount').textContent = t('none');
+  const doc = pdf;
+  for (let i = 1; i <= Math.min(doc.numPages, 5); i++) if ((await (await doc.getPage(i)).getTextContent()).items.some((x) => x.str?.trim())) return;
+  if (doc === pdf && !$('findBar').hidden) toast(t('noText'));
+}
+bus.on('updatefindmatchescount', count);
+bus.on('updatefindcontrolstate', count);
+
+// Zoom : pincement et double appui
+const spread = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+let pinch = 0, lastTap = 0, tapAt = null;
+function zoom(f, x, y) {
+  const s = viewer.currentScale;
+  const base = box.clientWidth / (viewer.getPageView(viewer.currentPageNumber - 1).viewport.width / s);
+  f = Math.min(Math.max(f, (base * 0.5) / s), (base * 6) / s);
+  if (Math.abs(f - 1) < 0.01) return;
+  viewer.updateScale({ scaleFactor: f, drawingDelay: 300, origin: [x, y] });
+  fit = false;
+}
+function touch(e) {
+  touched = true;
+  if (e.type === 'touchstart') { pinch = e.touches.length === 2 ? spread(e) : 0; if (e.touches.length === 1) tapAt = [e.touches[0].clientX, e.touches[0].clientY]; else tapAt = null; return; }
+  if (e.type === 'touchmove') {
+    if (tapAt && Math.hypot(e.touches[0].clientX - tapAt[0], e.touches[0].clientY - tapAt[1]) > 12) tapAt = null;
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const d = spread(e), f = d / pinch;
+    if (Math.abs(f - 1) < 0.02) return;
+    zoom(f, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+    pinch = d;
+    return;
+  }
+  if (e.touches.length) return;
+  pinch = 0;
+  if (!tapAt || e.target.closest?.('a')) { lastTap = 0; return; }
+  if (e.timeStamp - lastTap < 300) {
+    e.preventDefault(); lastTap = 0;
+    if (fit) zoom(2, ...tapAt); else { viewer.currentScaleValue = 'page-width'; fit = true; }
+  } else lastTap = e.timeStamp;
+}
+
+export function init(exit) {
+  onExit = exit;
+  $('back').onclick = () => close();
+  $('favBtn').onclick = () => { store.update(cur.id, { fav: !cur.fav }); labels(); };
+  $('markBtn').onclick = () => {
+    if (!pdf) return;
+    const p = viewer.currentPageNumber;
+    toast(store.toggleMark(cur.id, p) ? t('marked', { p }) : t('unmarked'));
+    syncBar();
+  };
+  $('marksBtn').onclick = async () => {
+    if (!pdf) return;
+    const v = await sheet(`<h3>${t('marks')}</h3>${cur.marks.length
+      ? `<div class="menu fill">${cur.marks.map((p) => `<button data-v="${p}">${icon('ribbon')}${t('page', { p })}</button>`).join('')}</div>`
+      : `<p>${t('marksEmpty')}</p>`}`);
+    if (v && cur) viewer.currentPageNumber = Number(v);
+  };
+  $('moreBtn').onclick = async () => {
+    if (!pdf) return;
+    const d = cur;
+    actions.run(await sheet(`<h3></h3><div class="menu">${actions.items()}</div>`, (el) => { el.querySelector('h3').textContent = d.name; }), d);
+  };
+  $('slider').oninput = () => { touched = true; if (pdf) viewer.currentPageNumber = Number($('slider').value); };
+  $('pageBtn').onclick = async () => {
+    if (!pdf) return;
+    const v = parseInt(await ask({ title: t('go'), value: viewer.currentPageNumber, type: 'number', ok: t('go'), attrs: `min="1" max="${cur.pages}" inputmode="numeric" required` }), 10);
+    if (v && cur) { touched = true; viewer.currentPageNumber = Math.min(Math.max(v, 1), cur.pages); }
+  };
+  $('findBtn').onclick = () => { if (!pdf || closeFind()) return; $('findBar').hidden = false; $('findInput').focus(); };
+  $('findClose').onclick = closeFind;
+  $('findInput').oninput = () => { touched = true; state = null; query(''); };
+  $('findNext').onclick = () => query('again');
+  $('findPrev').onclick = () => query('again', true);
+  $('findBar').onsubmit = (e) => { e.preventDefault(); query('again'); $('findInput').blur(); };
+  for (const k of ['touchstart', 'touchmove', 'touchend']) box.addEventListener(k, touch, { passive: false });
+  box.addEventListener('wheel', () => { touched = true; }, { passive: true });
+  new ResizeObserver(() => { if (ready && fit) viewer.currentScaleValue = 'page-width'; }).observe(box);
+  addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+}
+export const isOpen = () => Boolean(cur);
+export function back() {
+  if (!cur) return false;
+  if (!closeFind()) close();
+  return true;
+}

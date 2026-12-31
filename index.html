@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Relire</title>
+<!--csp-->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+</head>
+<body>
+<div id="home">
+  <header class="top">
+    <h1>Relire</h1>
+    <button class="ico" id="filterBtn"></button>
+    <button class="ico" id="settingsBtn"></button>
+  </header>
+  <div id="filterBar" hidden><input id="filter" type="search" autocomplete="off" enterkeyhint="search"></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tabRecent"></button>
+    <button role="tab" id="tabFav"></button>
+  </nav>
+  <main id="list"></main>
+  <div class="open"><button class="primary" id="openBtn"></button></div>
+</div>
+
+<div id="reader" hidden>
+  <header class="top">
+    <button class="ico" id="back"></button>
+    <h2 id="docName"></h2>
+    <button class="ico" id="findBtn"></button>
+    <button class="ico" id="favBtn"></button>
+    <button class="ico" id="markBtn"></button>
+    <button class="ico" id="moreBtn"></button>
+  </header>
+  <form id="findBar" hidden>
+    <input id="findInput" type="search" autocomplete="off" enterkeyhint="search">
+    <output id="findCount"></output>
+    <button type="button" class="ico" id="findPrev"></button>
+    <button type="button" class="ico" id="findNext"></button>
+    <button type="button" class="ico" id="findClose"></button>
+  </form>
+  <div id="stage">
+    <div id="viewerContainer" tabindex="0"><div id="viewer" class="pdfViewer"></div></div>
+    <div id="loading"><i></i></div>
+  </div>
+  <footer>
+    <button class="ico" id="marksBtn"></button>
+    <div id="track"><div id="ticks"></div><input id="slider" type="range" min="1" max="1" value="1"></div>
+    <button id="pageBtn"></button>
+  </footer>
+</div>
+
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" hidden></div>
+<input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.isaacbentura.relire",
+  "appName": "Relire",
+  "webDir": "dist",
+  "backgroundColor": "#ffffff",
+  "android": { "minWebViewVersion": 105 },
+  "plugins": { "SystemBars": { "style": "LIGHT" } }
+}
