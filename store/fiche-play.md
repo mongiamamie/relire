@@ -1,12 +1,12 @@
 # Fiche Google Play
 
-**Nom** : Lecteur PDF Simple
+**Nom (30 caractères max)** : PDF Taseur : lecteur PDF
 
 **Description courte (80 caractères max)** : Vos PDF, à la page où vous les avez laissés. Hors ligne et sans compte.
 
 **Description longue**
 
-Lecteur PDF Simple garde vos PDF à portée de main et les rouvre exactement là où vous vous étiez arrêté.
+PDF Taseur garde vos PDF à portée de main et les rouvre exactement là où vous vous étiez arrêté.
 
 - Tous les PDF déjà ouverts dans une seule liste
 - Reprise automatique à la dernière page lue

@@ -1,4 +1,4 @@
-:root{--bg:#fff;--ink:#1b1b1d;--soft:#5f5f66;--line:#e3e3e6;--desk:#e9e9ec;--accent:#c8102e;--accent-soft:#fbe6e8;
+:root{--bg:#fff;--ink:#1b1b1d;--soft:#5f5f66;--line:#e3e3e6;--desk:#e9e9ec;--accent:#1558c0;--danger:#b3261e;--accent-soft:#e3edfb;
   --t:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--b:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -69,7 +69,7 @@ dialog p{color:var(--soft);margin:10px 0}
 .menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;border-bottom:1px solid var(--line)}
 .menu svg{color:var(--accent)}.menu .danger svg{color:inherit}.menu .fill svg{fill:currentColor}
 .menu [aria-pressed=true]{color:var(--accent);font-weight:700}
-button.danger{color:var(--accent)}.primary.danger{background:var(--accent);color:#fff}
+button.danger{color:var(--danger)}.primary.danger{background:var(--danger);color:#fff}
 .row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
 .row button{min-height:48px;padding:0 18px}
 #toast{position:fixed;left:50%;bottom:calc(var(--b) + 92px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);padding:12px 18px;border-radius:8px;background:var(--ink);color:#fff;z-index:9}
