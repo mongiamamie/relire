@@ -76,11 +76,11 @@ bus.on('updateviewarea', ({ location }) => {
 async function makeThumb(doc, id) {
   try {
     const page = await doc.getPage(1);
-    const vp = page.getViewport({ scale: 280 / page.getViewport({ scale: 1 }).width });
+    const vp = page.getViewport({ scale: 440 / page.getViewport({ scale: 1 }).width });
     const c = document.createElement('canvas');
-    c.width = 280; c.height = Math.min(Math.round(vp.height), 420);
+    c.width = 440; c.height = Math.min(Math.round(vp.height), 640);
     await page.render({ canvas: c, viewport: vp, background: '#fff' }).promise;
-    if (store.find(id)) await store.setThumb(id, c.toDataURL('image/jpeg', 0.8));
+    if (store.find(id)) await store.setThumb(id, c.toDataURL('image/jpeg', 0.75));
   } catch { /* sans vignette, la liste reste utilisable */ }
 }
 
@@ -110,7 +110,7 @@ export async function open(id) {
     store.update(id, { pages: pdf.numPages, page: Math.min(cur.page, pdf.numPages), openedAt: Date.now() });
     $('slider').max = pdf.numPages;
     viewer.setDocument(pdf); links.setDocument(pdf, null);
-    if (!store.thumb(id)) makeThumb(pdf, id);
+    if (!cur.cover) makeThumb(pdf, id);
   } catch (e) {
     if (me !== session) return;
     const fresh = !cur.pages;
@@ -130,6 +130,33 @@ export async function close(leave = true) {
   if (leave) { $('reader').hidden = true; $('home').hidden = false; onExit(); }
   await old?.destroy().catch(() => {});
 }
+
+// Surlignage : le texte invisible de PDF.js doit recouvrir exactement le texte dessiné. Sur Android,
+// la taille de police du système (et certaines polices de marque) l'élargit : on le recale.
+const probe = document.createElement('div');
+probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;line-height:1';
+probe.textContent = 'X';
+document.body.append(probe);
+document.documentElement.style.setProperty('--text-zoom', probe.getBoundingClientRect().height / 100 || 1);
+probe.remove();
+const ruler = document.createElement('canvas').getContext('2d');
+bus.on('textlayerrendered', ({ source }) => {
+  const layer = source.div?.querySelector('.textLayer');
+  if (!layer || source.viewport.rotation) return;
+  const fixes = [];
+  for (const el of layer.querySelectorAll('[style*="--scale-x"]')) {
+    const st = el.style, sx = st.getPropertyValue('--scale-x');
+    if (el.fixed === sx || st.getPropertyValue('--rotate')) continue;
+    const px = parseFloat(st.getPropertyValue('--font-height')) * source.viewport.scale;
+    const real = el.getBoundingClientRect().width;
+    if (!px || !real) continue;
+    const font = `100px ${st.fontFamily}`;
+    if (ruler.wanted !== font) { ruler.font = font; ruler.wanted = font; }
+    const want = (ruler.measureText(el.textContent).width / 100) * px * sx;
+    if (want && Math.abs(want / real - 1) > 0.005) fixes.push([el, (sx * want) / real]);
+  }
+  for (const [el, v] of fixes) { el.style.setProperty('--scale-x', v); el.fixed = el.style.getPropertyValue('--scale-x'); }
+});
 
 // Recherche
 let state = null;

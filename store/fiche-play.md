@@ -1,12 +1,12 @@
 # Fiche Google Play
 
-**Nom** : Relire : lecteur PDF
+**Nom** : Lecteur PDF
 
 **Description courte (80 caractères max)** : Vos PDF, à la page où vous les avez laissés. Gratuit, sans pub, hors ligne.
 
 **Description longue**
 
-Relire garde vos PDF à portée de main et les rouvre exactement là où vous vous étiez arrêté.
+Lecteur PDF garde vos PDF à portée de main et les rouvre exactement là où vous vous étiez arrêté.
 
 - Tous les PDF déjà ouverts dans une seule liste
 - Reprise automatique à la dernière page lue

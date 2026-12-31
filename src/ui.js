@@ -14,6 +14,7 @@ const P = {
   print: '<path d="M7 8V3.5h10V8M7 17H3.5V8h17v9H17M7 13.5h10v7H7z"/>',
   save: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4 16v4.5h16V16"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/>', bin: '<path d="M4.5 6.5h15M9 6.5v-3h6v3M6.5 6.5l1 14h9l1-14"/>',
+  pdf: '<path d="M6 2.8h8.5L19 7.3v13.9H6z"/><path d="M14.3 2.8v4.7H19M9 12h7M9 15h7M9 18h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;

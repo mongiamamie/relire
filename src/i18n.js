@@ -1,27 +1,30 @@
 const T = {
   fr: {
-    recent: 'Récents', fav: 'Favoris', open: 'Ouvrir un PDF', resume: 'Reprendre',
+    app: 'Lecteur PDF', recent: 'Récents', fav: 'Favoris', open: 'Ouvrir un PDF', resume: 'Reprendre',
     filter: 'Chercher un fichier', settings: 'Réglages', more: 'Plus d’options pour {n}',
     favAdd: 'Ajouter aux favoris', favDel: 'Retirer des favoris',
-    emptyT: 'Aucun PDF pour l’instant', emptyP: 'Ouvrez un fichier : il restera ici, à la page où vous l’avez laissé.',
+    emptyT: 'Aucun PDF pour l’instant', emptyP: 'Ouvrez un fichier : il restera ici, à la page où vous l’avez laissé.',
     emptyFavT: 'Aucun favori', emptyFavP: 'Touchez l’étoile à côté d’un fichier pour le retrouver ici.',
     noMatch: 'Aucun fichier ne porte ce nom.',
     pageOf: 'Page {p} sur {t}', done: 'Lu jusqu’au bout', today: 'aujourd’hui', yesterday: 'hier',
     share: 'Partager', print: 'Imprimer', saveAs: 'Enregistrer une copie', saved: 'Copie enregistrée', opts: 'Plus d’options',
     errAct: 'L’opération n’a pas abouti. Réessayez.', noPrint: 'Impression indisponible sur cet appareil.', lockPrint: 'Un PDF protégé par mot de passe ne peut pas être imprimé.', appOnly: 'Cette action fonctionne dans l’application Android, pas dans cette version d’essai.',
-    rename: 'Renommer', remove: 'Retirer de la liste', removeQ: 'Retirer « {n} » ?',
+    rename: 'Renommer', remove: 'Retirer de la liste', removeQ: 'Retirer « {n} » ?',
     removeP: 'La page atteinte et les marque-pages seront effacés. Le fichier d’origine reste sur votre téléphone.',
     cancel: 'Annuler', save: 'Enregistrer', ok: 'Ouvrir', go: 'Aller à la page', removed: 'Retiré de la liste',
     back: 'Retour', find: 'Rechercher dans le PDF', findPh: 'Rechercher un mot', prev: 'Résultat précédent', next: 'Résultat suivant', close: 'Fermer',
-    none: 'Aucun résultat', noText: 'Ce PDF ne contient pas de texte : c’est sans doute un scan.', count: '{c} sur {t}',
+    none: 'Aucun résultat', noText: 'Ce PDF ne contient pas de texte : c’est sans doute un scan.', count: '{c} sur {t}',
     markAdd: 'Marquer cette page', markDel: 'Retirer le marque-page', marks: 'Marque-pages', page: 'Page {p}',
     marksEmpty: 'Touchez le ruban en haut de l’écran pour marquer la page affichée.', marked: 'Page {p} marquée', unmarked: 'Marque-page retiré',
     pwT: 'PDF protégé', pwP: 'Entrez le mot de passe de ce fichier.', pwBad: 'Mot de passe incorrect. Réessayez.', pw: 'Mot de passe',
     errOpen: 'Ce fichier est endommagé ou n’est pas un PDF.', errGone: 'Le fichier est introuvable. Ouvrez-le à nouveau.', errStore: 'Impossible d’enregistrer ce fichier. Vérifiez l’espace libre du téléphone.',
-    lang: 'Langue', auto: 'Celle du téléphone', privacy: 'Vos PDF restent sur votre téléphone. Relire n’envoie rien, n’affiche pas de publicité et ne demande pas de compte.', version: 'Version {v}', slider: 'Page affichée',
+    defT: 'Ouvrir vos PDF avec Lecteur PDF ?', defP: 'Android va vous demander quelle application utiliser. Choisissez « Lecteur PDF », puis « Toujours ».',
+    defOther: 'Vos PDF s’ouvrent aujourd’hui avec {n}. Pour changer : touchez « Ouvrir par défaut », effacez ce choix, puis revenez ici.', defGo: 'Choisir', defSet: 'Ouvrir les réglages de {n}',
+    defLater: 'Plus tard', defNever: 'Ne plus demander', defOk: 'Vos PDF s’ouvriront avec Lecteur PDF', defIs: 'Application par défaut pour les PDF', defMake: 'Utiliser par défaut pour les PDF', defOnce: 'Pour ne plus avoir à choisir, prenez « Toujours » la prochaine fois.',
+    lang: 'Langue', auto: 'Celle du téléphone', privacy: 'Vos PDF restent sur votre téléphone. L’application n’envoie rien, n’affiche pas de publicité et ne demande pas de compte.', version: 'Version {v}', slider: 'Page affichée',
   },
   en: {
-    recent: 'Recent', fav: 'Favourites', open: 'Open a PDF', resume: 'Resume',
+    app: 'PDF Reader', recent: 'Recent', fav: 'Favourites', open: 'Open a PDF', resume: 'Resume',
     filter: 'Find a file', settings: 'Settings', more: 'More options for {n}',
     favAdd: 'Add to favourites', favDel: 'Remove from favourites',
     emptyT: 'No PDFs yet', emptyP: 'Open a file and it stays here, on the page where you left it.',
@@ -39,16 +42,19 @@ const T = {
     marksEmpty: 'Tap the ribbon at the top of the screen to bookmark the current page.', marked: 'Page {p} bookmarked', unmarked: 'Bookmark removed',
     pwT: 'Protected PDF', pwP: 'Enter the password for this file.', pwBad: 'Wrong password. Try again.', pw: 'Password',
     errOpen: 'This file is damaged or is not a PDF.', errGone: 'The file cannot be found. Open it again.', errStore: 'This file could not be saved. Check the free space on your phone.',
-    lang: 'Language', auto: 'Same as phone', privacy: 'Your PDFs stay on your phone. Relire sends nothing, shows no ads and needs no account.', version: 'Version {v}', slider: 'Current page',
+    defT: 'Open your PDFs with PDF Reader?', defP: 'Android will ask which app to use. Choose “PDF Reader”, then “Always”.',
+    defOther: 'Your PDFs currently open with {n}. To change this, tap “Open by default”, clear that choice, then come back here.', defGo: 'Choose', defSet: 'Open settings for {n}',
+    defLater: 'Later', defNever: 'Do not ask again', defOk: 'Your PDFs will open with PDF Reader', defIs: 'Default app for PDFs', defMake: 'Use by default for PDFs', defOnce: 'To stop choosing each time, pick “Always” next time.',
+    lang: 'Language', auto: 'Same as phone', privacy: 'Your PDFs stay on your phone. The app sends nothing, shows no ads and needs no account.', version: 'Version {v}', slider: 'Current page',
   },
 };
 let lang = 'fr';
 export const setLang = (pref) => {
-  lang = T[pref] ? pref : (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  lang = T[pref] ? pref : (navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en';
   document.documentElement.lang = lang;
 };
 export const getLang = () => lang;
-export const t = (k, v = {}) => T[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x] ?? '');
+export const t = (k, v = {}) => T[lang][k].replace(/\{(\w)\}/g, (_, x) => v[x] ?? '');
 export const keys = () => [Object.keys(T.fr), Object.keys(T.en)];
 export function when(ts) {
   const d0 = new Date(); d0.setHours(0, 0, 0, 0);

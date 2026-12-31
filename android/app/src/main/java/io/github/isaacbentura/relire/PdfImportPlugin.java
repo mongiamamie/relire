@@ -5,11 +5,14 @@ import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.net.Uri;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -107,8 +110,7 @@ public class PdfImportPlugin extends Plugin {
         File file = existing(call);
         if (file == null) return;
         try {
-            String authority = getContext().getPackageName() + ".fileprovider";
-            Uri uri = FileProvider.getUriForFile(getContext(), authority, file, nameOf(call));
+            Uri uri = FileProvider.getUriForFile(getContext(), authority(), file, nameOf(call));
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("application/pdf");
             intent.putExtra(Intent.EXTRA_STREAM, uri);
@@ -179,6 +181,69 @@ public class PdfImportPlugin extends Plugin {
         });
     }
 
+    private String authority() {
+        return getContext().getPackageName() + ".fileprovider";
+    }
+
+    /** PDF d'exemple servant uniquement à faire apparaître le choix d'application d'Android. */
+    private Intent viewSample() throws IOException {
+        File dir = new File(getContext().getFilesDir(), "exemple");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("COPY_FAILED");
+        File sample = new File(dir, "exemple.pdf");
+        if (!sample.isFile()) {
+            try (
+                InputStream in = getContext().getResources().openRawResource(R.raw.exemple);
+                OutputStream out = new FileOutputStream(sample)
+            ) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            }
+        }
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(FileProvider.getUriForFile(getContext(), authority(), sample), "application/pdf");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return intent;
+    }
+
+    @PluginMethod
+    public void defaultStatus(PluginCall call) {
+        try {
+            PackageManager manager = getContext().getPackageManager();
+            ResolveInfo info = manager.resolveActivity(viewSample(), PackageManager.MATCH_DEFAULT_ONLY);
+            String pkg = info == null || info.activityInfo == null ? "" : info.activityInfo.packageName;
+            // Sans choix enregistré, Android répond par sa propre fenêtre de sélection.
+            boolean isChooser = pkg.isEmpty() || pkg.equals("android") || pkg.endsWith("resolver") || pkg.equals("com.miui.securitycore");
+            JSObject result = new JSObject();
+            if (pkg.equals(getContext().getPackageName())) {
+                result.put("state", "self");
+            } else if (isChooser) {
+                result.put("state", "none");
+            } else {
+                result.put("state", "other");
+                result.put("pkg", pkg);
+                result.put("name", info.loadLabel(manager).toString());
+            }
+            call.resolve(result);
+        } catch (IOException | RuntimeException e) {
+            call.reject("STATUS_FAILED");
+        }
+    }
+
+    @PluginMethod
+    public void chooseDefault(PluginCall call) {
+        try {
+            String pkg = call.getString("pkg");
+            Intent intent = pkg == null
+                ? viewSample()
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null));
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            call.reject("CHOOSE_FAILED");
+        }
+    }
+
     /** Le fichier demandé, ou null après avoir signalé qu'il est introuvable. */
     private File existing(PluginCall call) {
         File file = fileFor(call.getString("id"));
@@ -200,6 +265,12 @@ public class PdfImportPlugin extends Plugin {
         if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return;
         intent.putExtra(HANDLED, true);
+        if (authority().equals(uri.getAuthority())) {
+            JSObject sample = new JSObject();
+            sample.put("sample", true);
+            notifyListeners("pdfReceived", sample, true);
+            return;
+        }
         final Uri source = uri;
         getBridge().execute(() -> {
             JSObject event;

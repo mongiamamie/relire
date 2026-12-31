@@ -94,3 +94,7 @@ export async function save(id, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return true;
 }
+
+/** { state: 'self' | 'none' | 'other', name, pkg }, ou null hors Android. */
+export const defaultStatus = async () => { try { return native ? await PdfImport.defaultStatus() : null; } catch { return null; } };
+export const chooseDefault = ({ state, pkg }) => PdfImport.chooseDefault(state === 'other' ? { pkg } : {});

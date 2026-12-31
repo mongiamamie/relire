@@ -11,7 +11,7 @@ const set = async (key, value) => { try { await Preferences.set({ key, value });
 export async function load() {
   try { docs = JSON.parse(await get('docs')) ?? []; } catch { docs = []; }
   try { prefs = { ...prefs, ...JSON.parse(await get('prefs')) }; } catch { /* valeurs par défaut */ }
-  await Promise.all(docs.map(async (d) => { const v = await get('thumb.' + d.id); if (v) thumbs.set(d.id, v); }));
+  await Promise.all(docs.map(async (d) => { const v = (await get('cover.' + d.id)) ?? (await get('thumb.' + d.id)); if (v) thumbs.set(d.id, v); }));
 }
 const save = () => set('docs', JSON.stringify(docs));
 
@@ -20,7 +20,7 @@ export const setPrefs = (p) => { prefs = { ...prefs, ...p }; return set('prefs',
 export const find = (id) => docs.find((d) => d.id === id);
 export const all = () => [...docs].sort((a, b) => b.openedAt - a.openedAt);
 export const thumb = (id) => thumbs.get(id);
-export const setThumb = (id, v) => { thumbs.set(id, v); return set('thumb.' + id, v); };
+export const setThumb = (id, v) => { thumbs.set(id, v); Preferences.remove({ key: 'thumb.' + id }).catch(() => {}); return update(id, { cover: 1 }), set('cover.' + id, v); };
 
 export function add({ id, name }) {
   let d = find(id);
@@ -47,5 +47,5 @@ export async function remove(id) {
   docs = docs.filter((d) => d.id !== id);
   thumbs.delete(id);
   await save();
-  try { await Preferences.remove({ key: 'thumb.' + id }); } catch { /* déjà absent */ }
+  try { for (const k of ['cover.', 'thumb.']) await Preferences.remove({ key: k + id }); } catch { /* déjà absent */ }
 }

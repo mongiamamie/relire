@@ -1,4 +1,4 @@
-# Relire
+# Lecteur PDF
 
 Lecteur de PDF gratuit, sans publicité et hors ligne. Android d'abord, iPhone ensuite.
 Capacitor 8 + PDF.js, sans framework.

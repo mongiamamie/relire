@@ -47,6 +47,14 @@
         </provider>
     </application>
 
+    <!-- Savoir quelle application ouvre actuellement les PDF -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="application/pdf" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

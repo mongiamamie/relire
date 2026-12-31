@@ -1,6 +1,6 @@
 {
   "appId": "io.github.isaacbentura.relire",
-  "appName": "Relire",
+  "appName": "Lecteur PDF",
   "webDir": "dist",
   "backgroundColor": "#ffffff",
   "android": { "minWebViewVersion": 105 },

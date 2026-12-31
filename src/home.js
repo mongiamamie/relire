@@ -7,10 +7,8 @@ import { $, esc, icon, setIcon, sheet, ask, toast } from './ui.js';
 let tab = 'recent';
 let openDoc;
 
-const progress = (d) => (d.pages > 1 ? (d.page - 1) / (d.pages - 1) : d.pages ? 1 : 0);
 const place = (d) => (!d.pages ? '' : d.pages > 1 && d.page >= d.pages ? t('done') : t('pageOf', { p: d.page, t: d.pages }));
-// Le ruban descend sur la couverture à mesure que la lecture avance.
-const cover = (d) => `<span class="cover">${store.thumb(d.id) ? `<img src="${esc(store.thumb(d.id))}" alt="">` : ''}<i style="height:${Math.round(18 + progress(d) * 82)}%"></i></span>`;
+const cover = (d) => `<span class="cover">${store.thumb(d.id) ? `<img src="${esc(store.thumb(d.id))}" alt="">` : icon('pdf')}</span>`;
 const buttons = (d) => `<button class="ico star${d.fav ? ' on' : ''}" data-act="fav" aria-pressed="${d.fav}" aria-label="${t(d.fav ? 'favDel' : 'favAdd')}">${icon('star')}</button>
   <button class="ico" data-act="more" aria-label="${esc(t('more', { n: d.name }))}">${icon('more')}</button>`;
 
@@ -19,6 +17,7 @@ export function render() {
   setIcon($('filterBtn'), 'search', t('filter'));
   setIcon($('settingsBtn'), 'gear', t('settings'));
   $('filter').placeholder = t('filter'); $('filter').setAttribute('aria-label', t('filter'));
+  $('appName').textContent = document.title = t('app');
   $('openBtn').innerHTML = icon('plus') + t('open');
   for (const [id, k] of [['tabRecent', 'recent'], ['tabFav', 'fav']]) {
     $(id).textContent = t(k); $(id).setAttribute('aria-selected', String(tab === k));
@@ -27,15 +26,10 @@ export function render() {
   if (!docs.length) {
     const k = tab === 'fav' ? 'emptyFav' : 'empty';
     $('list').innerHTML = q ? `<p class="empty">${t('noMatch')}</p>`
-      : `<div class="empty"><span class="cover blank"><i style="height:55%"></i></span><h2>${t(k + 'T')}</h2><p>${t(k + 'P')}</p></div>`;
+      : `<div class="empty">${icon('pdf')}<h2>${t(k + 'T')}</h2><p>${t(k + 'P')}</p></div>`;
     return;
   }
-  const lead = tab === 'recent' && !q ? docs.shift() : null;
-  $('list').innerHTML = (lead ? `<article class="lead" data-id="${lead.id}">
-      <button class="hit" data-act="open" aria-label="${esc(lead.name)}">${cover(lead)}</button>
-      <div><h2>${esc(lead.name)}</h2><p>${place(lead)}</p><button class="primary" data-act="open">${t('resume')}</button>
-      <div class="acts">${buttons(lead)}</div></div></article>` : '')
-    + (docs.length ? `<ul>${docs.map((d) => `<li data-id="${d.id}"><button class="hit" data-act="open">${cover(d)}<span><b>${esc(d.name)}</b><small>${place(d)}<br>${when(d.openedAt)}</small></span></button>${buttons(d)}</li>`).join('')}</ul>` : '');
+  $('list').innerHTML = `<ul>${docs.map((d) => `<li data-id="${d.id}"><button class="hit" data-act="open">${cover(d)}<b>${esc(d.name)}</b><small>${place(d)}<br>${when(d.openedAt)}</small></button><div class="acts">${buttons(d)}</div></li>`).join('')}</ul>`;
 }
 
 async function more(d) {

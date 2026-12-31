@@ -45,9 +45,9 @@ assert.equal(await txt('#pageBtn'), '1 / 20'); ok('ouvrir un PDF');
 await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 12; }); await pg.tap('#sheet .primary'); await wait(400);
 assert.equal(await txt('#pageBtn'), '12 / 20'); ok('aller à la page 12');
 await pg.tap('#markBtn'); await pg.tap('#favBtn'); await wait(800); await shot('1-lecture');
-await pg.tap('#back'); await pg.waitForSelector('.lead');
-assert.match(await txt('.lead p'), /12 sur 20/); assert.ok(await pg.$('.lead img')); ok('liste : page atteinte et vignette');
-await pg.reload(); await pg.waitForSelector('.lead'); await pg.tap('.lead .primary'); await loaded(); await wait(400);
+await pg.tap('#back'); await pg.waitForSelector('.hit');
+assert.match(await txt('.hit small'), /12 sur 20/); assert.ok(await pg.$('.hit img')); ok('liste : page atteinte et vignette');
+await pg.reload(); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(400);
 assert.equal(await txt('#pageBtn'), '12 / 20'); assert.ok(await pg.$('#markBtn.on')); assert.ok(await pg.$('#favBtn.on')); ok('reprise à la page 12 après redémarrage');
 
 await pg.tap('#slider'); await wait(300); // milieu de la barre
@@ -56,6 +56,13 @@ assert.equal(await txt('#pageBtn'), '12 / 20'); ok('marque-page');
 await pg.tap('#findBtn'); await pg.type('#findInput', 'bonjour'); await pg.waitForFunction(() => /sur 20/.test(document.querySelector('#findCount').textContent));
 const c1 = await txt('#findCount'); await pg.tap('#findNext'); await wait(500); assert.notEqual(await txt('#findCount'), c1); assert.ok(await pg.$('.highlight.selected')); await shot('2-recherche'); ok('recherche : ' + c1);
 await pg.tap('#findClose');
+// Taille de police du téléphone agrandie : le surlignage doit rester exactement sur le mot.
+const spot = async () => { await pg.tap('#findBtn'); await pg.type('#findInput', 'page'); await pg.waitForSelector('.highlight.selected'); await wait(500); const r = await pg.$eval('.highlight.selected', (e) => { const a = e.getBoundingClientRect(), b = e.closest('.page').getBoundingClientRect(); return [a.x - b.x, a.width]; }); await pg.tap('#findClose'); return r; };
+const reopen = async () => { await pg.tap('#back'); await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(500); };
+const a0 = await spot();
+const css = await pg.addStyleTag({ content: '.textLayer span{font-size:calc(1.17*var(--text-scale-factor)*var(--font-height))!important}' });
+await reopen(); const a1 = await spot(); await css.evaluate((e) => e.remove()); await reopen();
+assert.ok(Math.abs(a0[0] - a1[0]) < 2 && Math.abs(a0[1] - a1[1]) < 2, `surlignage décalé ${a0} / ${a1}`); ok(`surlignage calé : ${a0.map(Math.round)} / ${a1.map(Math.round)}`);
 
 const w = () => pg.$eval('.page', (e) => e.clientWidth); const w0 = await w();
 assert.ok(Math.abs(w0 - 390) < 3);
@@ -67,22 +74,50 @@ await pg.touchscreen.tap(200, 400); await pg.touchscreen.tap(200, 400); await wa
 const left = await txt('#pageBtn'); await pg.tap('#back');
 
 await openFile('Formats melanges.pdf'); await loaded(); await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 21; }); await pg.tap('#sheet .primary'); await wait(900); await pg.tap('#back');
-await pg.waitForSelector('.lead'); await pg.tap('.lead .primary'); await loaded(); await wait(900); assert.equal(await txt('#pageBtn'), '21 / 30'); ok('reprise avec pages de tailles différentes');
+await pg.waitForSelector('.hit'); await pg.tap('.hit'); await loaded(); await wait(900); assert.equal(await txt('#pageBtn'), '21 / 30'); ok('reprise avec pages de tailles différentes');
 await pg.setViewport({ width: 800, height: 390, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(700); assert.equal(await txt('#pageBtn'), '21 / 30'); await shot('4-paysage');
 await pg.setViewport({ width: 390, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(500); ok('rotation'); await pg.tap('#back');
 
 await openFile('Scan.pdf'); await loaded(); await pg.tap('#findBtn'); await pg.type('#findInput', 'mot'); await pg.waitForFunction(() => /scan/.test(document.querySelector('#toast').textContent)); ok('scan sans texte signalé');
 await pg.tap('#pageBtn'); await pg.$eval('#sheet input', (i) => { i.value = 2; }); await pg.tap('#sheet .primary'); await wait(800); await pg.tap('#back');
-assert.match(await txt('.lead p'), /jusqu/); ok('dernière page = lu jusqu’au bout');
+assert.match(await txt('.hit small'), /jusqu/); ok('dernière page = lu jusqu’au bout');
 for (const f of ['Faux.pdf', 'Casse.pdf']) { await pg.$eval('#toast', (e) => { e.textContent = ''; }); await openFile(f); await pg.waitForFunction(() => /endommagé/.test(document.querySelector('#toast').textContent)); assert.equal((await pg.$$('[data-id]')).length, 3); } ok('fichiers invalides refusés');
 await openFile('Rapport annuel.pdf'); await loaded(); await wait(300); assert.equal(await txt('#pageBtn'), left); await pg.tap('#back'); assert.equal((await pg.$$('[data-id]')).length, 3); ok('pas de doublon');
 await pg.tap('#tabFav'); assert.equal((await pg.$$('[data-id]')).length, 1); await shot('5-favoris'); await pg.tap('#tabRecent'); ok('favoris'); await wait(3300); await shot('6-liste');
-await pg.tap('.lead .primary'); await loaded(); await pg.evaluate(() => { window.got = {}; navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { got.share = [f.name, f.type, f.size]; }; HTMLAnchorElement.prototype.click = function () { got.save = this.download; }; });
+await pg.tap('.hit'); await loaded(); await pg.evaluate(() => { window.got = {}; navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { got.share = [f.name, f.type, f.size]; }; HTMLAnchorElement.prototype.click = function () { got.save = this.download; }; });
 await pg.tap('#moreBtn'); await wait(250); await shot('9-actions'); await pg.tap('#sheet [data-v=share]'); await pg.waitForFunction(() => got.share);
 const g = await pg.evaluate(() => got.share); assert.equal(g[0], 'Rapport annuel.pdf'); assert.equal(g[1], 'application/pdf'); assert.ok(g[2] > 1000); ok('partager');
 await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=save]'); await pg.waitForFunction(() => got.save === 'Rapport annuel.pdf' && /enregistr/.test(document.querySelector('#toast').textContent)); ok('enregistrer une copie');
 await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=print]'); await pg.waitForSelector('#printFrame'); ok('imprimer : document transmis'); await pg.tap('#back');
-await pg.tap('li [data-act=more]'); await wait(250); await shot('7-menu'); await pg.tap('#sheet [data-v=remove]'); await wait(300); await pg.tap('#sheet [data-v=y]'); await wait(400); assert.equal((await pg.$$('[data-id]')).length, 2); ok('retirer de la liste');
+await pg.tap('li:nth-child(2) [data-act=more]'); await wait(250); await shot('7-menu'); await pg.tap('#sheet [data-v=remove]'); await wait(300); await pg.tap('#sheet [data-v=y]'); await wait(400); assert.equal((await pg.$$('[data-id]')).length, 2); ok('retirer de la liste');
 await pg.tap('#settingsBtn'); await wait(250); await shot('8-reglages'); await pg.tap('#sheet [data-v=en]'); await wait(300); assert.equal(await txt('#tabRecent'), 'Recent'); ok('anglais');
+
+// Application par défaut, avec un faux module Android
+for (const [state, re] of [['none', /Toujours/], ['other', /Autre Lecteur/]]) {
+  const p2 = await br.newPage(); await p2.setViewport({ width: 390, height: 800, isMobile: true, hasTouch: true });
+  p2.on('pageerror', (e) => errs.push(e.message));
+  await p2.evaluateOnNewDocument((st) => {
+    Object.defineProperty(navigator, 'language', { get: () => 'fr-FR' }); localStorage.clear();
+    const on = {}; window.calls = []; window.fire = (n, d) => on[n]?.(d); let now = st; window.setNow = (v) => { now = v; };
+    const mem = {};
+    const impl = {
+      PdfImport: { defaultStatus: () => ({ state: now, name: 'Autre Lecteur', pkg: 'x.y' }), chooseDefault: (o) => { calls.push(o); } },
+      App: {}, Preferences: { get: ({ key }) => ({ value: mem[key] ?? null }), set: ({ key, value }) => { mem[key] = value; }, remove: () => {} } };
+    window.CapacitorCustomPlatform = { name: 'android' };
+    window.Capacitor = {
+      PluginHeaders: Object.entries(impl).map(([name, m]) => ({ name, methods: [...Object.keys(m).map((n) => ({ name: n, rtype: 'promise' })), { name: 'addListener' }, { name: 'removeListener' }] })),
+      nativePromise: async (p, m, o) => impl[p][m](o),
+      nativeCallback: (p, m, o, cb) => { on[o.eventName] = cb; return '1'; },
+    };
+  }, state);
+  await p2.goto(base); await p2.waitForSelector('#sheet[open]', { timeout: 5000 }); await wait(250);
+  assert.match(await p2.$eval('#sheet', (e) => e.textContent), re); await p2.screenshot({ path: `tests/out/d-${state}.png` });
+  await p2.tap('#sheet [data-v=go]'); await wait(200);
+  assert.deepEqual(await p2.evaluate(() => calls), [state === 'other' ? { pkg: 'x.y' } : {}]);
+  if (state === 'other') { await p2.evaluate(() => { setNow('none'); fire('resume'); }); await p2.waitForFunction(() => /Toujours/.test(document.querySelector('#sheet[open]')?.textContent)); }
+  await p2.evaluate(() => { setNow('self'); fire('pdfReceived', { sample: true }); }); await p2.waitForFunction(() => /s’ouvriront/.test(document.querySelector('#toast').textContent));
+  await p2.close();
+}
+ok('application par défaut');
 assert.deepEqual(errs, []); ok('aucune erreur JavaScript');
 await br.close(); srv.close();

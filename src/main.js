@@ -7,6 +7,7 @@ import * as store from './store.js';
 import * as files from './files.js';
 import * as home from './home.js';
 import * as reader from './reader.js';
+import * as standard from './default.js';
 import { setLang, t } from './i18n.js';
 import { $, esc, sheet, toast } from './ui.js';
 
@@ -18,9 +19,11 @@ async function pick() {
 }
 async function settings() {
   const now = store.getPrefs().lang;
-  const v = await sheet(`<h3>${t('settings')}</h3><h4>${t('lang')}</h4><div class="menu">${[['auto', t('auto')], ['fr', 'Français'], ['en', 'English']]
+  const def = await standard.status();
+  const v = await sheet(`<h3>${t('settings')}</h3>${def ? `<div class="menu"><button data-v="default">${t(def.state === 'self' ? 'defIs' : 'defMake')}</button></div>` : ''}<h4>${t('lang')}</h4><div class="menu">${[['auto', t('auto')], ['fr', 'Français'], ['en', 'English']]
     .map(([k, n]) => `<button data-v="${k}" aria-pressed="${k === now}">${esc(n)}</button>`).join('')}</div><p>${t('privacy')}</p><p>${t('version', { v: __VERSION__ })}</p>`);
-  if (v) { await store.setPrefs({ lang: v }); setLang(v); home.render(); }
+  if (v === 'default') standard.propose(true);
+  else if (v) { await store.setPrefs({ lang: v }); setLang(v); home.render(); }
 }
 
 await store.load();
@@ -30,10 +33,18 @@ home.init({ onOpen: reader.open, onPick: pick, onSettings: settings });
 reader.init(home.render);
 home.render();
 
-files.onReceived((f) => { if (f.error) toast(why(f.error)); else show(f); });
+let received = false;
+files.onReceived((f) => {
+  received = true;
+  if (f.sample) { standard.answered(); return; }
+  if ($('sheet').open) $('sheet').close('');
+  if (f.error) toast(why(f.error)); else show(f);
+});
+setTimeout(() => { if (!received && !reader.isOpen() && !$('sheet').open) standard.atStart(); }, 900);
 const back = () => {
   if ($('sheet').open) { $('sheet').close(''); return true; }
   return reader.back() || home.back();
 };
+if (Capacitor.isNativePlatform()) App.addListener('resume', standard.resumed);
 if (Capacitor.isNativePlatform()) App.addListener('backButton', () => { if (!back()) App.minimizeApp(); });
 else addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').open) back(); });
