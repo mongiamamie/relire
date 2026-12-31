@@ -1,6 +1,6 @@
 const T = {
   fr: {
-    app: 'Lecteur PDF', recent: 'Récents', fav: 'Favoris', open: 'Ouvrir un PDF', resume: 'Reprendre',
+    app: 'Lecteur PDF Simple', tag: 'Gratuit et sans pub', recent: 'Récents', fav: 'Favoris', open: 'Ouvrir un PDF', resume: 'Reprendre',
     filter: 'Chercher un fichier', settings: 'Réglages', more: 'Plus d’options pour {n}',
     favAdd: 'Ajouter aux favoris', favDel: 'Retirer des favoris',
     emptyT: 'Aucun PDF pour l’instant', emptyP: 'Ouvrez un fichier : il restera ici, à la page où vous l’avez laissé.',
@@ -18,13 +18,13 @@ const T = {
     marksEmpty: 'Touchez le ruban en haut de l’écran pour marquer la page affichée.', marked: 'Page {p} marquée', unmarked: 'Marque-page retiré',
     pwT: 'PDF protégé', pwP: 'Entrez le mot de passe de ce fichier.', pwBad: 'Mot de passe incorrect. Réessayez.', pw: 'Mot de passe',
     errOpen: 'Ce fichier est endommagé ou n’est pas un PDF.', errGone: 'Le fichier est introuvable. Ouvrez-le à nouveau.', errStore: 'Impossible d’enregistrer ce fichier. Vérifiez l’espace libre du téléphone.',
-    defT: 'Ouvrir vos PDF avec Lecteur PDF ?', defP: 'Android va vous demander quelle application utiliser. Choisissez « Lecteur PDF », puis « Toujours ».',
+    defT: 'Ouvrir vos PDF avec Lecteur PDF Simple ?', defP: 'Android va vous demander quelle application utiliser. Choisissez « Lecteur PDF Simple », puis « Toujours ».',
     defOther: 'Vos PDF s’ouvrent aujourd’hui avec {n}. Pour changer : touchez « Ouvrir par défaut », effacez ce choix, puis revenez ici.', defGo: 'Choisir', defSet: 'Ouvrir les réglages de {n}',
-    defLater: 'Plus tard', defNever: 'Ne plus demander', defOk: 'Vos PDF s’ouvriront avec Lecteur PDF', defIs: 'Application par défaut pour les PDF', defMake: 'Utiliser par défaut pour les PDF', defOnce: 'Pour ne plus avoir à choisir, prenez « Toujours » la prochaine fois.',
+    defLater: 'Plus tard', defNever: 'Ne plus demander', defOk: 'Vos PDF s’ouvriront avec Lecteur PDF Simple', defIs: 'Application par défaut pour les PDF', defMake: 'Utiliser par défaut pour les PDF', defOnce: 'Pour ne plus avoir à choisir, prenez « Toujours » la prochaine fois.',
     lang: 'Langue', auto: 'Celle du téléphone', privacy: 'Vos PDF restent sur votre téléphone. L’application n’envoie rien, n’affiche pas de publicité et ne demande pas de compte.', version: 'Version {v}', slider: 'Page affichée',
   },
   en: {
-    app: 'PDF Reader', recent: 'Recent', fav: 'Favourites', open: 'Open a PDF', resume: 'Resume',
+    app: 'Simple PDF Reader', tag: 'Free, with no ads', recent: 'Recent', fav: 'Favourites', open: 'Open a PDF', resume: 'Resume',
     filter: 'Find a file', settings: 'Settings', more: 'More options for {n}',
     favAdd: 'Add to favourites', favDel: 'Remove from favourites',
     emptyT: 'No PDFs yet', emptyP: 'Open a file and it stays here, on the page where you left it.',
@@ -42,9 +42,9 @@ const T = {
     marksEmpty: 'Tap the ribbon at the top of the screen to bookmark the current page.', marked: 'Page {p} bookmarked', unmarked: 'Bookmark removed',
     pwT: 'Protected PDF', pwP: 'Enter the password for this file.', pwBad: 'Wrong password. Try again.', pw: 'Password',
     errOpen: 'This file is damaged or is not a PDF.', errGone: 'The file cannot be found. Open it again.', errStore: 'This file could not be saved. Check the free space on your phone.',
-    defT: 'Open your PDFs with PDF Reader?', defP: 'Android will ask which app to use. Choose “PDF Reader”, then “Always”.',
+    defT: 'Open your PDFs with Simple PDF Reader?', defP: 'Android will ask which app to use. Choose “Simple PDF Reader”, then “Always”.',
     defOther: 'Your PDFs currently open with {n}. To change this, tap “Open by default”, clear that choice, then come back here.', defGo: 'Choose', defSet: 'Open settings for {n}',
-    defLater: 'Later', defNever: 'Do not ask again', defOk: 'Your PDFs will open with PDF Reader', defIs: 'Default app for PDFs', defMake: 'Use by default for PDFs', defOnce: 'To stop choosing each time, pick “Always” next time.',
+    defLater: 'Later', defNever: 'Do not ask again', defOk: 'Your PDFs will open with Simple PDF Reader', defIs: 'Default app for PDFs', defMake: 'Use by default for PDFs', defOnce: 'To stop choosing each time, pick “Always” next time.',
     lang: 'Language', auto: 'Same as phone', privacy: 'Your PDFs stay on your phone. The app sends nothing, shows no ads and needs no account.', version: 'Version {v}', slider: 'Current page',
   },
 };

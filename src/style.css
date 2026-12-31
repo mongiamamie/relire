@@ -19,7 +19,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .top{display:flex;align-items:center;padding:calc(var(--t) + 8px) 8px 4px}
 input::-webkit-search-cancel-button{display:none}
 #home .top{padding-inline-start:20px}
-h1{flex:1;font-size:29px;font-weight:750;letter-spacing:-.02em;line-height:1.2}
+.name{flex:1}.name p{font-size:14px;color:var(--soft)}
+h1{font-size:clamp(21px,6.7vw,28px);font-weight:750;letter-spacing:-.02em;line-height:1.2}
 #filterBar{padding:4px 20px 8px}
 input:not([type=range]){width:100%;height:46px;padding:0 14px;font-size:16px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
 input:not([type=range]):focus{outline:none;border-color:var(--accent)}

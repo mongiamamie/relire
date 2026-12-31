@@ -18,6 +18,7 @@ export function render() {
   setIcon($('settingsBtn'), 'gear', t('settings'));
   $('filter').placeholder = t('filter'); $('filter').setAttribute('aria-label', t('filter'));
   $('appName').textContent = document.title = t('app');
+  $('appTag').textContent = t('tag');
   $('openBtn').innerHTML = icon('plus') + t('open');
   for (const [id, k] of [['tabRecent', 'recent'], ['tabFav', 'fav']]) {
     $(id).textContent = t(k); $(id).setAttribute('aria-selected', String(tab === k));

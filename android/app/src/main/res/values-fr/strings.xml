@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Lecteur PDF</string>
-    <string name="title_activity_main">Lecteur PDF</string>
+    <string name="app_name">Lecteur PDF Simple</string>
+    <string name="title_activity_main">Lecteur PDF Simple</string>
 </resources>
