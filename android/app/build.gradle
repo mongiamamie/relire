@@ -18,6 +18,14 @@ android {
     }
     // La clé de signature vient de variables d'environnement, jamais du dépôt.
     signingConfigs {
+        // Clé publique de test : elle permet de mettre à jour l'APK de test sans le désinstaller.
+        // Ne jamais l'utiliser pour Google Play.
+        debug {
+            storeFile file("test.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
         release {
             if (System.getenv("KEYSTORE_FILE")) {
                 storeFile file(System.getenv("KEYSTORE_FILE"))
