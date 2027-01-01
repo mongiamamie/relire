@@ -16,7 +16,7 @@ const why = (e) => t(/NOT_PDF/.test(e?.message ?? e) ? 'errOpen' : 'errStore');
 const show = (f) => { store.add(f); return reader.open(f.id); };
 
 async function pick() {
-  try { const f = await files.pick(); if (f) await show(f); } catch (e) { toast(why(e)); }
+  try { const r = await files.pick(); if (r) await tools.take(r); } catch (e) { toast(why(e)); }
 }
 async function settings() {
   const now = store.getPrefs().lang;
@@ -40,7 +40,8 @@ files.onReceived((f) => {
   received = true;
   if (f.sample) { standard.answered(); return; }
   if ($('sheet').open) $('sheet').close('');
-  if (f.error) toast(why(f.error)); else show(f);
+  if (f.error) toast(why(f.error));
+  else (reader.isOpen() && f.items.some((i) => i.image) ? reader.close() : Promise.resolve()).then(() => tools.take(f));
 });
 setTimeout(() => { if (!received && !reader.isOpen() && !$('sheet').open) standard.atStart(); }, 900);
 const back = () => {

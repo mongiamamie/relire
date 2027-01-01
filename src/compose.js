@@ -70,11 +70,42 @@ export async function annotated(id) {
 }
 const full = async (id) => (await annotated(id)) ?? files.read(id);
 
-export async function merge(ids) {
+const LONG = 2200; // côté long maximal : environ 190 points par pouce sur une page A4
+async function toJpeg(source, w, h, turn = 0) {
+  const c = document.createElement('canvas'), side = turn % 180 !== 0, g = c.getContext('2d');
+  c.width = side ? h : w; c.height = side ? w : h;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // les zones transparentes deviennent blanches
+  g.translate(c.width / 2, c.height / 2); g.rotate((turn * Math.PI) / 180);
+  g.drawImage(source, -w / 2, -h / 2, w, h);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('BAD_IMAGE');
+  return { blob, w: c.width, h: c.height };
+}
+/** Redresse (orientation de l'appareil photo), réduit et convertit une image en JPEG. */
+export async function prepare(blob, name) {
+  let bmp;
+  try { bmp = await createImageBitmap(blob); } catch { throw new Error('BAD_IMAGE'); }
+  const k = Math.min(1, LONG / Math.max(bmp.width, bmp.height));
+  const img = await toJpeg(bmp, Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+  bmp.close();
+  return { ...img, name: name.replace(/\.[a-z0-9]{2,5}$/i, ''), turn: 0, url: URL.createObjectURL(img.blob) };
+}
+async function addImage(out, img) {
+  let { blob, w, h } = img;
+  if (img.turn) { const bmp = await createImageBitmap(blob); ({ blob, w, h } = await toJpeg(bmp, w, h, img.turn)); bmp.close(); }
+  const A4 = [595.28, 841.89], [pw, ph] = w > h ? [A4[1], A4[0]] : A4, edge = 20;
+  const k = Math.min((pw - 2 * edge) / w, (ph - 2 * edge) / h);
+  out.addPage([pw, ph]).drawImage(await out.embedJpg(await blob.arrayBuffer()), { x: (pw - w * k) / 2, y: (ph - h * k) / 2, width: w * k, height: h * k });
+}
+
+/** sources : identifiants de PDF et images préparées, dans l'ordre. */
+export async function merge(sources) {
   const { PDFDocument } = await lib();
-  const out = await PDFDocument.create();
-  for (const id of ids) {
-    const src = await parse(await full(id));
+  // Sans date : la même image rouverte donne le même fichier, donc pas de doublon dans la liste.
+  const out = await PDFDocument.create({ updateMetadata: false });
+  for (const source of sources) {
+    if (typeof source !== 'string') { await addImage(out, source); continue; }
+    const src = await parse(await full(source));
     for (const p of await out.copyPages(src, src.getPageIndices())) out.addPage(p);
   }
   return out.save();

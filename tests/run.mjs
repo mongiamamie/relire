@@ -151,6 +151,30 @@ await pg.type('#ranges', '1-2, 9'); assert.ok(await pg.$('#ranges.bad')); await 
 await pg.tap('#rest'); await shot('17-decoupe'); await pg.tap('#sheet [data-go]'); await pg.waitForSelector('#sheet form'); await wait(250); await pg.tap('#sheet .primary'); await wait(1200); await loaded(); await wait(700);
 assert.equal(await txt('#pageBtn'), '1 / 3'); await pg.touchscreen.tap(200, 400); await wait(650); await pg.tap('#back'); await wait(200);
 assert.match(await pg.$eval('#list', (e) => e.textContent), /Autre \(fusion\) \(p\. 3-4\)/); await wait(3200); await shot('18-liste'); ok('découpe : pages choisies et reste');
+
+// --- Images
+const S = (await import('sharp')).default;
+const two = (w, h, a, b, top) => S({ create: { width: w, height: h, channels: 4, background: a } }).composite([{ input: { create: { width: top ? w : w / 2, height: top ? h / 2 : h, channels: 4, background: b } }, gravity: 'northwest' }]);
+await two(4000, 3000, '#0000ff', '#ff0000', false).jpeg().withMetadata({ orientation: 6 }).toFile('tests/out/Photo debout.jpg'); // affichée 3000 x 4000, rouge en haut
+await two(1200, 600, '#00a000', '#ff00ff', false).jpeg().toFile('tests/out/Large.jpg');
+await two(500, 500, { r: 0, g: 0, b: 0, alpha: 0 }, '#ff8800', true).png().toFile('tests/out/Logo.png');
+await writeFile('tests/out/Abimee.jpg', 'pas une image');
+const many = async (sel, names) => { const [c] = await Promise.all([pg.waitForFileChooser(), pg.tap(sel)]); await c.accept(names.map((n) => `tests/out/${n}`)); };
+const colors = (pts) => pg.evaluate((ps) => { const c = document.querySelector('.page canvas'), g = c.getContext('2d'); return ps.map(([x, y]) => [...g.getImageData(c.width * x, c.height * y, 1, 1).data.slice(0, 3)]); }, pts);
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 25);
+const quit = async () => { await pg.touchscreen.tap(200, 700); await wait(650); await pg.tap('#back'); await wait(200); };
+const before0 = await pg.$$eval('[data-id]', (e) => e.length);
+await openFile('Photo debout.jpg'); await loaded(); await wait(700);
+let c3 = await colors([[0.5, 0.25], [0.5, 0.75], [0.005, 0.005]]); assert.ok(near(c3[0], [255, 0, 0]) && near(c3[1], [0, 0, 255]) && near(c3[2], [255, 255, 255]), JSON.stringify(c3));
+const ratio = await pg.$eval('.page', (e) => e.clientHeight / e.clientWidth); assert.ok(Math.abs(ratio - 1.414) < 0.01); assert.equal(await txt('#docName'), 'Photo debout'); ok('image ouverte : redressée, page A4'); await quit();
+await openFile('Photo debout.jpg'); await loaded(); await wait(700); await quit(); assert.equal(await pg.$$eval('[data-id]', (e) => e.length), before0 + 1); ok('même image : pas de doublon');
+await pg.tap('#toolsBtn'); await wait(300); await many('#sheet [data-v=images]', ['Large.jpg', 'Logo.png', 'Abimee.jpg']); await pg.waitForSelector('.pics [data-n="1"]'); await wait(300);
+assert.match(await txt('#toast'), /^1 fichier/); await pg.tap('.pics [data-n="0"] [data-a=turn]'); await pg.tap('.pics [data-n="0"] [data-a=down]'); await wait(150); assert.match(await txt('.pics [data-n="0"]'), /Logo/); await wait(200); await shot('19-images');
+await pg.tap('#sheet [data-go]'); await pg.waitForSelector('#sheet form'); await wait(250); await pg.tap('#sheet .primary'); await wait(800); await loaded(); await wait(700);
+assert.equal(await txt('#pageBtn'), '1 / 2'); c3 = await colors([[0.5, 0.4], [0.5, 0.6]]); assert.ok(near(c3[0], [255, 136, 0]) && near(c3[1], [255, 255, 255]), JSON.stringify(c3)); ok('images en PDF : ordre, rotation, transparence, image abîmée écartée'); await quit();
+await pg.tap('#toolsBtn'); await wait(300); await pg.tap('#sheet [data-v=merge]'); await wait(300); await many('#sheet [data-add]', ['Large.jpg', 'Autre.pdf']); await pg.waitForFunction(() => document.querySelectorAll('.picks [aria-pressed=true]').length === 2); await wait(300); await shot('20-mixte');
+await pg.tap('#sheet [data-go]'); await pg.waitForSelector('#sheet form'); await wait(250); await pg.tap('#sheet .primary'); await wait(800); await loaded(); await wait(700); assert.equal(await txt('#pageBtn'), '1 / 4'); ok('fusion d’une image et d’un PDF'); await quit();
+await openFile('Abimee.jpg'); await pg.waitForFunction(() => /image ne peut pas/.test(document.querySelector('#toast').textContent)); ok('image illisible signalée'); await wait(300);
 await pg.tap('#toolsBtn'); await wait(300); await pg.tap('#sheet [data-v=scan]'); await wait(200); assert.match(await txt('#toast'), /Android/); await wait(300);
 await pg.tap('#settingsBtn'); await wait(250); await shot('8-reglages'); await pg.tap('#sheet [data-v=en]'); await wait(300); assert.equal(await txt('#tabRecent'), 'Recent'); ok('anglais');
 
@@ -178,6 +202,9 @@ for (const [state, re] of [['none', /Toujours/], ['other', /Autre Lecteur/]]) {
   assert.deepEqual(await p2.evaluate(() => calls), [state === 'other' ? { pkg: 'x.y' } : {}]);
   if (state === 'other') { await p2.evaluate(() => { setNow('none'); fire('resume'); }); await p2.waitForFunction(() => /Toujours/.test(document.querySelector('#sheet[open]')?.textContent)); }
   await p2.evaluate(() => { setNow('self'); fire('pdfReceived', { sample: true }); }); await p2.waitForFunction(() => /s’ouvriront/.test(document.querySelector('#toast').textContent));
+  const px = 'data:image/png;base64,' + (await S({ create: { width: 30, height: 40, channels: 3, background: '#f00' } }).png().toBuffer()).toString('base64');
+  await p2.evaluate((u) => fire('pdfReceived', { items: [{ image: u, name: 'IMG_1.jpg' }, { image: u, name: 'IMG_2.jpg' }], failed: 0 }), px);
+  await p2.waitForFunction(() => document.querySelectorAll('#sheet[open] .pics [data-n]').length === 2);
   await p2.close();
 }
 ok('application par défaut');

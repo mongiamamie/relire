@@ -27,23 +27,36 @@ export async function importBytes(name, buf) {
   return { id, name };
 }
 
-/** Ouvre le sélecteur. Renvoie {id, name}, ou null si l'utilisateur annule. */
-export async function pick() {
+const isImage = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|hei[cf]|avif)$/i.test(f.name);
+
+/**
+ * Ouvre le sélecteur. Renvoie null si l'utilisateur annule, sinon { items, failed } ; un élément est
+ * un PDF déjà importé { id, name } ou une image à convertir { image, name }.
+ */
+export async function pick(only = 'all') {
   if (native) {
-    const r = await PdfImport.pick();
+    const r = await PdfImport.pick({ only });
     return r.cancelled ? null : r;
   }
   const input = document.getElementById('fileInput');
   input.value = '';
-  const file = await new Promise((ok) => {
-    input.onchange = () => ok(input.files[0]);
-    input.oncancel = () => ok(null);
+  input.accept = only === 'image' ? 'image/*' : 'application/pdf,.pdf,image/*';
+  const list = await new Promise((ok) => {
+    input.onchange = () => ok([...input.files]);
+    input.oncancel = () => ok([]);
     input.click();
   });
-  return file ? importBytes(file.name, await file.arrayBuffer()) : null;
+  if (!list.length) return null;
+  const items = []; let failed = 0;
+  for (const f of list) {
+    try { items.push(isImage(f) ? { image: f, name: f.name } : await importBytes(f.name, await f.arrayBuffer())); } catch { failed++; }
+  }
+  return { items, failed };
 }
+/** Contenu d'une image choisie ou reçue. */
+export const imageBlob = async ({ image }) => (image instanceof Blob ? image : (await fetch(Capacitor.convertFileSrc(image))).blob());
 
-/** PDF reçus d'une autre application (« Ouvrir avec », « Partager »). */
+/** Fichiers reçus d'une autre application (« Ouvrir avec », « Partager »). */
 export function onReceived(cb) {
   PdfImport?.addListener('pdfReceived', cb);
 }

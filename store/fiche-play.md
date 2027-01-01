@@ -13,7 +13,8 @@ PDF Taseur garde vos PDF à portée de main et les rouvre exactement là où vou
 - Favoris et marque-pages
 - Recherche dans le texte
 - Surligneur, stylo, texte et gomme
-- Fusion de plusieurs PDF, extraction de pages
+- Images converties en PDF, une page par photo
+- Fusion de PDF et d'images, extraction de pages
 - Scan de documents papier avec l'appareil photo
 - Partage, impression et enregistrement d'une copie
 - Zoom à deux doigts ou par double appui

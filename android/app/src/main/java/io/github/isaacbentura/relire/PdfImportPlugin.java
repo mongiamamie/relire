@@ -8,7 +8,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
+import android.os.Build;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.OpenableColumns;
@@ -19,6 +22,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -36,6 +40,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Importe des PDF dans l'espace privé de l'application.
@@ -72,7 +79,13 @@ public class PdfImportPlugin extends Plugin {
     public void pick(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/pdf");
+        if ("image".equals(call.getString("only"))) {
+            intent.setType("image/*");
+        } else {
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "application/pdf", "image/*" });
+        }
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(call, intent, "pickResult");
     }
 
@@ -80,20 +93,97 @@ public class PdfImportPlugin extends Plugin {
     private void pickResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Intent data = result.getData();
-        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) {
+        List<Uri> uris = new ArrayList<>();
+        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
+            } else if (data.getData() != null) {
+                uris.add(data.getData());
+            }
+        }
+        if (uris.isEmpty()) {
             JSObject cancelled = new JSObject();
             cancelled.put("cancelled", true);
             call.resolve(cancelled);
             return;
         }
-        Uri uri = data.getData();
         getBridge().execute(() -> {
             try {
-                call.resolve(importPdf(uri));
+                call.resolve(importAll(uris));
             } catch (Exception e) {
                 call.reject(e.getMessage() == null ? "COPY_FAILED" : e.getMessage());
             }
         });
+    }
+
+    /** Importe chaque fichier. Échoue seulement si aucun n'a pu être lu ; sinon les échecs sont comptés. */
+    private JSObject importAll(List<Uri> uris) throws Exception {
+        File[] old = images().listFiles();
+        if (old != null) for (File file : old) file.delete();
+        JSArray items = new JSArray();
+        int failed = 0;
+        Exception first = null;
+        for (Uri uri : uris) {
+            try {
+                String type = getContext().getContentResolver().getType(uri);
+                items.put(type != null && type.startsWith("image/") ? importImage(uri, type) : importPdf(uri));
+            } catch (Exception e) {
+                failed++;
+                if (first == null) first = e;
+            }
+        }
+        if (first != null && failed == uris.size()) throw first;
+        JSObject result = new JSObject();
+        result.put("items", items);
+        result.put("failed", failed);
+        return result;
+    }
+
+    private File images() {
+        return new File(getContext().getCacheDir(), "images");
+    }
+
+    /** Copie provisoire d'une image, que l'interface convertit ensuite en page PDF. */
+    private JSObject importImage(Uri uri, String type) throws IOException {
+        File dir = images();
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("COPY_FAILED");
+        File target = File.createTempFile("image", ".img", dir);
+        boolean readable = Arrays.asList("image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp").contains(type);
+        if (readable) {
+            try (
+                InputStream in = getContext().getContentResolver().openInputStream(uri);
+                OutputStream out = new FileOutputStream(target)
+            ) {
+                if (in == null) throw new IOException("COPY_FAILED");
+                byte[] buffer = new byte[65536];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            }
+        } else {
+            // HEIC et autres formats que l'interface ne lit pas : Android les décode.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) throw new IOException("BAD_IMAGE");
+            Bitmap bitmap = ImageDecoder.decodeBitmap(
+                ImageDecoder.createSource(getContext().getContentResolver(), uri),
+                (decoder, info, source) -> {
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int side = Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+                    if (side > 2200) decoder.setTargetSize(
+                        Math.max(1, info.getSize().getWidth() * 2200 / side),
+                        Math.max(1, info.getSize().getHeight() * 2200 / side)
+                    );
+                }
+            );
+            try (OutputStream out = new FileOutputStream(target)) {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out);
+            } finally {
+                bitmap.recycle();
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("image", target.getAbsolutePath());
+        result.put("name", displayName(uri));
+        return result;
     }
 
     @PluginMethod
@@ -362,22 +452,26 @@ public class PdfImportPlugin extends Plugin {
     /** « Ouvrir avec » et « Partager » depuis une autre application. */
     private void receive(Intent intent) {
         if (intent == null || intent.getBooleanExtra(HANDLED, false)) return;
-        Uri uri = null;
-        if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
-        if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) return;
+        List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) uris.add(intent.getData());
+        if (Intent.ACTION_SEND.equals(intent.getAction())) uris.add(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+        if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            ArrayList<Uri> shared = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (shared != null) uris.addAll(shared);
+        }
+        uris.removeIf(uri -> uri == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()));
+        if (uris.isEmpty()) return;
         intent.putExtra(HANDLED, true);
-        if (authority().equals(uri.getAuthority())) {
+        if (authority().equals(uris.get(0).getAuthority())) {
             JSObject sample = new JSObject();
             sample.put("sample", true);
             notifyListeners("pdfReceived", sample, true);
             return;
         }
-        final Uri source = uri;
         getBridge().execute(() -> {
             JSObject event;
             try {
-                event = importPdf(source);
+                event = importAll(uris);
             } catch (Exception e) {
                 event = new JSObject();
                 event.put("error", e.getMessage() == null ? "COPY_FAILED" : e.getMessage());

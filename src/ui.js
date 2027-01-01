@@ -20,6 +20,7 @@ const P = {
   del: '<path d="m8 20-4.500-4.500a1.500 1.500 0 0 1 0-2L13 4l7 7-9 9zM8.500 8.500l7 7M8 20h12"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/>',
   scan: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/>', merge: '<path d="M4 4h7v9H4zM13 4h7v9h-7zM12 16v4.500M9.500 18.500l2.500 2.500 2.500-2.500"/>',
   cut: '<circle cx="6" cy="6.500" r="2.500"/><circle cx="6" cy="17.500" r="2.500"/><path d="m8 8 12 9M8 16l12-9"/>', tools: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM16.750 13.500v6.500M13.500 16.750H20"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4 3.500 3 4-4.500 4 4"/>', turn: '<path d="M19 12a7 7 0 1 1-2.500-5.400M17 2.500v4.500h-4.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
