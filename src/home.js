@@ -19,6 +19,7 @@ export function render() {
   $('filter').placeholder = t('filter'); $('filter').setAttribute('aria-label', t('filter'));
   $('appName').textContent = document.title = t('app');
   $('appTag').textContent = t('tag');
+  $('toolsBtn').innerHTML = icon('tools') + t('tools');
   $('openBtn').innerHTML = icon('plus') + t('open');
   for (const [id, k] of [['tabRecent', 'recent'], ['tabFav', 'fav']]) {
     $(id).textContent = t(k); $(id).setAttribute('aria-selected', String(tab === k));
@@ -49,8 +50,9 @@ async function more(d) {
   }
 }
 
-export function init({ onOpen, onPick, onSettings }) {
+export function init({ onOpen, onPick, onSettings, onTools }) {
   openDoc = onOpen;
+  $('toolsBtn').onclick = onTools;
   $('openBtn').onclick = onPick;
   $('settingsBtn').onclick = onSettings;
   $('tabRecent').onclick = () => { tab = 'recent'; render(); };

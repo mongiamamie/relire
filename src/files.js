@@ -67,18 +67,43 @@ export async function remove(id) {
   try { await idb('readwrite', (s) => s.delete(id)); } catch { /* rien à effacer */ }
 }
 
-const asFile = async (id, name) => new File([await read(id)], name, { type: 'application/pdf' });
+async function send(bytes) {
+  const STEP = 786432; // multiple de 3 : les morceaux base64 se recollent sans perte
+  await PdfImport.writeStart();
+  for (let i = 0; i < bytes.length; i += STEP) {
+    let bin = '';
+    const end = Math.min(i + STEP, bytes.length);
+    for (let j = i; j < end; j += 32768) bin += String.fromCharCode(...bytes.subarray(j, Math.min(j + 32768, end)));
+    await PdfImport.writeChunk({ data: btoa(bin) });
+  }
+}
+/** Ajoute à la bibliothèque un PDF fabriqué par l'application (Uint8Array). */
+export async function create(name, bytes) {
+  if (!native) return importBytes(name, bytes.slice().buffer);
+  await send(bytes);
+  return { ...(await PdfImport.writeEnd({})), name };
+}
+/** Le fichier à transmettre : l'original, ou `bytes` s'il porte des annotations. */
+async function outgoing(id, bytes) {
+  if (!bytes) return id;
+  await send(bytes);
+  return (await PdfImport.writeEnd({ outgoing: true })).id;
+}
+const asFile = async (id, name, bytes) => new File([bytes ?? await read(id)], name, { type: 'application/pdf' });
 
-export async function share(id, name) {
-  if (native) return PdfImport.share({ id, name });
-  const file = await asFile(id, name);
+export const canScan = native;
+export async function scan() { const r = await PdfImport.scan(); return r.cancelled ? null : r; }
+
+export async function share(id, name, bytes) {
+  if (native) return PdfImport.share({ id: await outgoing(id, bytes), name });
+  const file = await asFile(id, name, bytes);
   if (!navigator.canShare?.({ files: [file] })) throw new Error('NO_SHARE');
   try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') throw e; }
 }
 
-export async function print(id, name) {
-  if (native) return PdfImport.print({ id, name });
-  const url = URL.createObjectURL(await asFile(id, name));
+export async function print(id, name, bytes) {
+  if (native) return PdfImport.print({ id: await outgoing(id, bytes), name });
+  const url = URL.createObjectURL(await asFile(id, name, bytes));
   document.getElementById('printFrame')?.remove();
   const f = Object.assign(document.createElement('iframe'), { id: 'printFrame', src: url });
   f.style.cssText = 'position:fixed;width:1px;height:1px;border:0;opacity:0';
@@ -87,9 +112,9 @@ export async function print(id, name) {
 }
 
 /** Enregistre une copie à l'endroit choisi. Renvoie false si l'utilisateur annule. */
-export async function save(id, name) {
-  if (native) return !(await PdfImport.save({ id, name })).cancelled;
-  const url = URL.createObjectURL(await asFile(id, name));
+export async function save(id, name, bytes) {
+  if (native) return !(await PdfImport.save({ id: await outgoing(id, bytes), name })).cancelled;
+  const url = URL.createObjectURL(await asFile(id, name, bytes));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return true;

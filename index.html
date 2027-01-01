@@ -20,7 +20,7 @@
     <button role="tab" id="tabFav"></button>
   </nav>
   <main id="list"></main>
-  <div class="open"><button class="primary" id="openBtn"></button></div>
+  <div class="open"><button id="toolsBtn"></button><button class="primary" id="openBtn"></button></div>
 </div>
 
 <div id="reader" hidden>
@@ -47,12 +47,21 @@
   </div>
   <footer>
     <button class="ico" id="marksBtn"></button>
+    <button class="ico" id="annotBtn"></button>
     <div id="track"><div id="ticks"></div><input id="slider" type="range" min="1" max="1" value="1"></div>
     <button id="pageBtn"></button>
   </footer>
+  <div id="toolbar" role="toolbar">
+    <div id="swatches"></div>
+    <div class="set">
+      <button id="tool-hl"></button><button id="tool-ink"></button><button id="tool-txt"></button><button id="tool-del"></button>
+      <button id="toolUndo"></button><button class="primary" id="toolDone"></button>
+    </div>
+  </div>
 </div>
 
 <dialog id="sheet"></dialog>
+<div id="busy" role="status" hidden><i></i><p id="busyText"></p></div>
 <div id="toast" role="status" hidden></div>
 <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden>
 <script type="module" src="/src/main.js"></script>

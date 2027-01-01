@@ -15,6 +15,11 @@ const P = {
   save: '<path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4 16v4.5h16V16"/>',
   edit: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/>', bin: '<path d="M4.5 6.5h15M9 6.5v-3h6v3M6.5 6.5l1 14h9l1-14"/>',
   pdf: '<path d="M6 2.8h8.5L19 7.3v13.9H6z"/><path d="M14.3 2.8v4.7H19M9 12h7M9 15h7M9 18h4"/>',
+  hl: '<path d="m9 14.5-1-4L16.5 3l4 4L13 15.5z"/><path d="m8.5 13-3 4.5h5l1.5-2M4 21h16"/>',
+  ink: '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/><path d="m14 6.5 3.5 3.5"/>', txt: '<path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/>',
+  del: '<path d="m8 20-4.500-4.500a1.500 1.500 0 0 1 0-2L13 4l7 7-9 9zM8.500 8.500l7 7M8 20h12"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/>',
+  scan: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/>', merge: '<path d="M4 4h7v9H4zM13 4h7v9h-7zM12 16v4.500M9.500 18.500l2.500 2.500 2.500-2.500"/>',
+  cut: '<circle cx="6" cy="6.500" r="2.500"/><circle cx="6" cy="17.500" r="2.500"/><path d="m8 8 12 9M8 16l12-9"/>', tools: '<path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM16.750 13.500v6.500M13.500 16.750H20"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 export const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -33,6 +38,7 @@ export function toast(msg) {
 export function sheet(html, onReady) {
   const d = $('sheet');
   if (d.open) d.close();
+  d.className = '';
   d.innerHTML = html;
   d.returnValue = '';
   d.showModal();
@@ -47,13 +53,13 @@ export function sheet(html, onReady) {
   });
 }
 /** Demande une valeur. Renvoie la chaîne saisie, ou null. */
-export async function ask({ title, text = '', value = '', type = 'text', label, ok, attrs = '' }) {
+export async function ask({ title, text = '', value = '', type = 'text', label, ok, attrs = '', area = false }) {
   let out = null;
   await sheet(`<form><h3>${esc(title)}</h3>${text && `<p>${esc(text)}</p>`}
-    <input type="${type}" value="${esc(value)}" aria-label="${esc(label ?? title)}" autocomplete="off" ${attrs}>
+    ${area ? `<textarea rows="3" aria-label="${esc(label ?? title)}">${esc(value)}</textarea>` : `<input type="${type}" value="${esc(value)}" aria-label="${esc(label ?? title)}" autocomplete="off" ${attrs}>`}
     <div class="row"><button type="button" data-v="">${t('cancel')}</button><button class="primary">${esc(ok)}</button></div></form>`, (d) => {
-    const i = d.querySelector('input');
-    i.focus(); if (type !== 'password') i.select();
+    const i = d.querySelector('input,textarea');
+    i.focus(); if (type !== 'password' && !area) i.select();
     d.querySelector('form').onsubmit = (e) => { e.preventDefault(); out = i.value; d.close('ok'); };
   });
   return out;

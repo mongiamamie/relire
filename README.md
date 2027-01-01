@@ -37,6 +37,9 @@ L'identifiant `io.github.isaacbentura.relire` ne peut plus changer après la pre
 - `src/reader.js` : lecture, recherche, marque-pages, zoom
 - `src/store.js` : bibliothèque enregistrée
 - `src/files.js` : accès aux fichiers
+- `src/annotate.js` : surligneur, stylo, texte, gomme
+- `src/compose.js` : annotations incrustées, fusion, extraction (pdf-lib)
+- `src/tools.js` : écrans Scanner, Fusionner, Découper
 - `src/actions.js` : partager, imprimer, enregistrer
 - `android/.../PdfImportPlugin.java` : sélecteur, « Ouvrir avec », partage, impression, enregistrement
 - `store/` : icône et textes de la fiche Play

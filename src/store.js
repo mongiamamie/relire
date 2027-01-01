@@ -15,6 +15,9 @@ export async function load() {
 }
 const save = () => set('docs', JSON.stringify(docs));
 
+export const getNotes = async (id) => { try { return JSON.parse(await get('notes.' + id)) ?? []; } catch { return []; } };
+export const setNotes = (id, list) => set('notes.' + id, JSON.stringify(list));
+
 export const getPrefs = () => prefs;
 export const setPrefs = (p) => { prefs = { ...prefs, ...p }; return set('prefs', JSON.stringify(prefs)); };
 export const find = (id) => docs.find((d) => d.id === id);
@@ -47,5 +50,5 @@ export async function remove(id) {
   docs = docs.filter((d) => d.id !== id);
   thumbs.delete(id);
   await save();
-  try { for (const k of ['cover.', 'thumb.']) await Preferences.remove({ key: k + id }); } catch { /* déjà absent */ }
+  try { for (const k of ['cover.', 'thumb.', 'notes.']) await Preferences.remove({ key: k + id }); } catch { /* déjà absent */ }
 }

@@ -4,7 +4,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import { keys } from '../src/i18n.js';
 
 const [fr, en] = keys(); assert.deepEqual(fr, en, 'traductions incomplètes');
@@ -96,6 +96,62 @@ const g = await pg.evaluate(() => got.share); assert.equal(g[0], 'Rapport annuel
 await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=save]'); await pg.waitForFunction(() => got.save === 'Rapport annuel.pdf' && /enregistr/.test(document.querySelector('#toast').textContent)); ok('enregistrer une copie');
 await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=print]'); await pg.waitForSelector('#printFrame'); ok('imprimer : document transmis'); await pg.tap('#back');
 await pg.tap('li:nth-child(2) [data-act=more]'); await wait(250); await shot('7-menu'); await pg.tap('#sheet [data-v=remove]'); await wait(300); await pg.tap('#sheet [data-v=y]'); await wait(400); assert.equal((await pg.$$('[data-id]')).length, 2); ok('retirer de la liste');
+
+// --- Annotations
+{ const d = await PDFDocument.create(), f = await d.embedFont(StandardFonts.Helvetica);
+  for (const r of [0, 90]) { const p = d.addPage([500, 680]); p.setCropBox(40, 40, 420, 600); p.setRotation(degrees(r)); for (let i = 0; i < 6; i++) p.drawText(`Ligne ${i + 1} du document de test`, { x: 90, y: 560 - i * 60, size: 20, font: f }); }
+  await writeFile('tests/out/Annoter.pdf', await d.save());
+  const e = await PDFDocument.create(); for (let i = 1; i <= 3; i++) e.addPage([300, 400]).drawText(`Autre ${i}`, { x: 40, y: 300, size: 30 }); await writeFile('tests/out/Autre.pdf', await e.save()); }
+const drag = async (pts) => { await T('touchStart', [pts[0]]); for (const q of pts.slice(1)) { await T('touchMove', [q]); await wait(16); } await T('touchEnd', []); await wait(250); };
+const line = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+const spans = () => pg.$$eval('.page[data-page-number="1"] .textLayer span', (es) => es.filter((e) => e.textContent.trim() && !e.children.length).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }));
+const notes = () => pg.$$eval('.notes svg > *', (es) => es.map((e) => e.tagName));
+await openFile('Annoter.pdf'); await menus(); await pg.tap('#annotBtn'); await wait(500);
+const sp = await spans(), cy = (i) => (sp[i][1] + sp[i][3]) / 2;
+const sTop = await pg.$eval('#viewerContainer', (e) => e.scrollTop);
+await drag(line([sp[0][0] + 20, cy(0)], [sp[1][0] + 110, cy(1)]));
+assert.deepEqual(await notes(), ['g']); assert.equal((await pg.$$('.notes rect')).length, 2);
+const hr = await pg.$eval('.notes rect', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; });
+assert.ok(Math.abs(hr[0] - sp[0][0]) < 2 && Math.abs(hr[1] - sp[0][2]) < 2, `surlignage ${hr} / ${sp[0]}`); ok('surligneur : deux lignes, mots entiers');
+await pg.tap('#tool-ink'); await pg.tap('#swatches [data-c="1"]'); await drag(line([60, cy(2)], [330, cy(2) + 20]));
+await pg.tap('#tool-hl'); await drag(line([60, cy(3) + 28], [300, cy(3) + 28])); // hors du texte : trait libre
+assert.deepEqual(await notes(), ['g', 'path', 'path']);
+await pg.tap('#tool-txt'); await pg.touchscreen.tap(80, cy(4) + 22); await pg.waitForSelector('#sheet textarea'); await pg.type('#sheet textarea', 'À vérifier avant lundi'); await wait(250); await pg.tap('#sheet .primary'); await wait(400);
+assert.equal((await notes()).length, 4); assert.equal(await pg.$eval('#viewerContainer', (e) => e.scrollTop), sTop, 'la page ne défile pas à un doigt'); await shot('11-annoter'); ok('stylo, trait libre et texte');
+await pg.tap('#tool-ink'); await drag(line([60, 300], [200, 300])); assert.equal((await notes()).length, 5); await pg.tap('#toolUndo'); await wait(150); assert.equal((await notes()).length, 4);
+await pg.tap('#tool-del'); await pg.touchscreen.tap(195, cy(2) + 10); await wait(200); assert.equal((await notes()).length, 3); await pg.tap('#toolUndo'); await wait(150); assert.equal((await notes()).length, 4); ok('annuler et gomme');
+await T('touchStart', [[150, 500], [250, 500]]); for (let i = 1; i <= 10; i++) { await T('touchMove', [[150, 500 - i * 20], [250, 500 - i * 20]]); await wait(16); } await T('touchEnd', []); await wait(400);
+assert.ok(await pg.$eval('#viewerContainer', (e) => e.scrollTop) > sTop + 120); assert.equal(await pg.$$eval('.page[data-page-number="1"] .notes svg > *', (e) => e.length), 4); ok('deux doigts : défilement');
+// page pivotée
+await pg.evaluate(() => { const b = document.querySelector('#viewerContainer'); b.scrollTop = b.scrollHeight; }); await wait(700);
+const r2 = await pg.$eval('.page[data-page-number="2"]', (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top]; });
+await pg.tap('#tool-ink'); await pg.tap('#swatches [data-c="2"]'); await drag(line([r2[0] + 40, r2[1] + 200], [r2[0] + 300, r2[1] + 230]));
+await pg.tap('#tool-txt'); await pg.touchscreen.tap(r2[0] + 60, r2[1] + 90); await pg.waitForSelector('#sheet textarea'); await pg.type('#sheet textarea', 'Texte droit'); await wait(250); await pg.tap('#sheet .primary'); await wait(400);
+await shot('12-pivot'); await pg.tap('#toolDone'); await wait(300); assert.ok(!(await isBare())); await pg.$eval('#viewerContainer', (b) => { b.scrollTop = 0; }); await wait(900); await pg.tap('#back');
+await pg.tap('.hit'); await menus(); assert.equal(await pg.$$eval('.notes svg > *', (e) => e.length), 6); ok('annotations conservées');
+// export, puis comparaison image avec l'affichage d'origine
+await pg.evaluate(() => { navigator.canShare = () => true; navigator.share = async ({ files: [f] }) => { window.sent = [...new Uint8Array(await f.arrayBuffer())]; }; });
+const view2 = async () => { await pg.$eval('#viewerContainer', (b) => { b.scrollTop = 0; b.scrollLeft = 0; }); await wait(600); await pg.touchscreen.tap(200, 400); await wait(4000); return pg.screenshot(); };
+await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=share]'); await pg.waitForFunction(() => window.sent);
+await writeFile('tests/out/Annotations incrustees.pdf', Buffer.from(await pg.evaluate(() => window.sent)));
+const before = await view2(); await pg.touchscreen.tap(200, 400); await wait(650); await pg.tap('#back');
+await openFile('Annotations incrustees.pdf'); await menus(); assert.equal((await pg.$$('.notes')).length, 0); const after = await view2(); await writeFile('tests/out/13-avant.png', before); await writeFile('tests/out/14-export.png', after);
+const { default: sharp } = await import('sharp'); const raw = async (b) => sharp(b).blur(1.5).removeAlpha().raw().toBuffer(); const [A, B] = [await raw(before), await raw(after)]; let diff = 0; for (let i = 0; i < A.length; i++) if (Math.abs(A[i] - B[i]) > 60) diff++;
+assert.ok(diff / A.length < 0.002, `export différent : ${diff / A.length}`); ok(`PDF exporté identique à l'écran (écart ${(100 * diff / A.length).toFixed(3)} %)`);
+await pg.touchscreen.tap(200, 400); await wait(650); await pg.tap('#back');
+
+// --- Fusion et découpe
+await pg.tap('#toolsBtn'); await wait(300); await shot('15-outils'); await pg.tap('#sheet [data-v=merge]'); await wait(300);
+const [fc] = await Promise.all([pg.waitForFileChooser(), pg.tap('#sheet [data-add]')]); await fc.accept(['tests/out/Autre.pdf']); await pg.waitForFunction(() => document.querySelectorAll('.picks [aria-pressed=true]').length === 1); await wait(300);
+for (const b of await pg.$$('.picks [data-id]')) if (await b.evaluate((e) => /Annoter/.test(e.textContent))) await b.tap();
+await shot('16-fusion'); await pg.tap('#sheet [data-go]'); await pg.waitForSelector('#sheet form'); await wait(250); await pg.tap('#sheet .primary'); await wait(600); await loaded(); await wait(700);
+assert.equal(await txt('#pageBtn'), '1 / 5'); assert.match(await txt('#docName'), /^Autre \(fusion\)$/); await pg.touchscreen.tap(200, 400); await wait(650); ok('fusion : 3 + 2 pages');
+await pg.tap('#moreBtn'); await wait(250); await pg.tap('#sheet [data-v=split]'); await pg.waitForSelector('#sheet .pages'); await wait(900);
+await pg.type('#ranges', '1-2, 9'); assert.ok(await pg.$('#ranges.bad')); await pg.$eval('#ranges', (e) => { e.value = ''; }); await pg.type('#ranges', '1-2'); await pg.tap('.pages [data-n="5"]'); assert.equal(await pg.$eval('#ranges', (e) => e.value), '1-2, 5');
+await pg.tap('#rest'); await shot('17-decoupe'); await pg.tap('#sheet [data-go]'); await pg.waitForSelector('#sheet form'); await wait(250); await pg.tap('#sheet .primary'); await wait(1200); await loaded(); await wait(700);
+assert.equal(await txt('#pageBtn'), '1 / 3'); await pg.touchscreen.tap(200, 400); await wait(650); await pg.tap('#back'); await wait(200);
+assert.match(await pg.$eval('#list', (e) => e.textContent), /Autre \(fusion\) \(p\. 3-4\)/); await wait(3200); await shot('18-liste'); ok('découpe : pages choisies et reste');
+await pg.tap('#toolsBtn'); await wait(300); await pg.tap('#sheet [data-v=scan]'); await wait(200); assert.match(await txt('#toast'), /Android/); await wait(300);
 await pg.tap('#settingsBtn'); await wait(250); await shot('8-reglages'); await pg.tap('#sheet [data-v=en]'); await wait(300); assert.equal(await txt('#tabRecent'), 'Recent'); ok('anglais');
 
 // Application par défaut, avec un faux module Android

@@ -8,6 +8,7 @@ import * as files from './files.js';
 import * as home from './home.js';
 import * as reader from './reader.js';
 import * as standard from './default.js';
+import * as tools from './tools.js';
 import { setLang, t } from './i18n.js';
 import { $, esc, sheet, toast } from './ui.js';
 
@@ -29,7 +30,8 @@ async function settings() {
 await store.load();
 setLang(store.getPrefs().lang);
 if (__DEMO__) await (await import('./demo.js')).seed();
-home.init({ onOpen: reader.open, onPick: pick, onSettings: settings });
+home.init({ onOpen: reader.open, onPick: pick, onSettings: settings, onTools: tools.menu });
+tools.init({ show, refresh: () => { if (!reader.isOpen()) home.render(); } });
 reader.init(home.render);
 home.render();
 
@@ -42,6 +44,7 @@ files.onReceived((f) => {
 });
 setTimeout(() => { if (!received && !reader.isOpen() && !$('sheet').open) standard.atStart(); }, 900);
 const back = () => {
+  if (!$('busy').hidden) return true;
   if ($('sheet').open) { $('sheet').close(''); return true; }
   return reader.back() || home.back();
 };

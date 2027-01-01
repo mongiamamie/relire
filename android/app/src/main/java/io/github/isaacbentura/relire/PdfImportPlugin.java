@@ -13,7 +13,11 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -21,6 +25,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -41,9 +48,15 @@ import java.security.MessageDigest;
 public class PdfImportPlugin extends Plugin {
 
     private static final String HANDLED = "relire.handled";
+    /** PDF annoté, préparé pour un partage, une impression ou un enregistrement. */
+    private static final String OUTGOING = "export";
+
+    private ActivityResultLauncher<IntentSenderRequest> scanner;
+    private PluginCall scanCall;
 
     @Override
     public void load() {
+        scanner = getBridge().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), this::scanResult);
         Intent intent = getActivity().getIntent();
         boolean fromHistory = intent != null && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         if (!fromHistory) receive(intent);
@@ -181,6 +194,95 @@ public class PdfImportPlugin extends Plugin {
         });
     }
 
+    /** Scanner de documents fourni par les services Google Play. */
+    @PluginMethod
+    public void scan(PluginCall call) {
+        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build();
+        scanCall = call;
+        try {
+            GmsDocumentScanning.getClient(options)
+                .getStartScanIntent(getActivity())
+                .addOnSuccessListener(sender -> scanner.launch(new IntentSenderRequest.Builder(sender).build()))
+                .addOnFailureListener(e -> call.reject("NO_SCAN"));
+        } catch (RuntimeException e) {
+            call.reject("NO_SCAN");
+        }
+    }
+
+    private void scanResult(ActivityResult result) {
+        PluginCall call = scanCall;
+        scanCall = null;
+        GmsDocumentScanningResult scan = result.getResultCode() == Activity.RESULT_OK
+            ? GmsDocumentScanningResult.fromActivityResultIntent(result.getData())
+            : null;
+        if (call == null) return;
+        if (scan == null || scan.getPdf() == null) {
+            JSObject cancelled = new JSObject();
+            cancelled.put("cancelled", true);
+            call.resolve(cancelled);
+            return;
+        }
+        Uri uri = scan.getPdf().getUri();
+        getBridge().execute(() -> {
+            try {
+                call.resolve(importPdf(uri));
+            } catch (Exception e) {
+                call.reject("COPY_FAILED");
+            }
+        });
+    }
+
+    private File draft() {
+        return new File(getContext().getCacheDir(), "ecriture.tmp");
+    }
+
+    /** L'interface envoie les PDF qu'elle fabrique par morceaux : writeStart, writeChunk…, writeEnd. */
+    @PluginMethod
+    public void writeStart(PluginCall call) {
+        try (OutputStream out = new FileOutputStream(draft())) {
+            out.flush();
+            call.resolve();
+        } catch (IOException e) {
+            call.reject("COPY_FAILED");
+        }
+    }
+
+    @PluginMethod
+    public void writeChunk(PluginCall call) {
+        try (OutputStream out = new FileOutputStream(draft(), true)) {
+            out.write(Base64.decode(call.getString("data", ""), Base64.DEFAULT));
+            call.resolve();
+        } catch (IOException | RuntimeException e) {
+            call.reject("COPY_FAILED");
+        }
+    }
+
+    @PluginMethod
+    public void writeEnd(PluginCall call) {
+        File draft = draft();
+        try {
+            if (Boolean.TRUE.equals(call.getBoolean("outgoing", false))) {
+                File target = fileFor(OUTGOING);
+                if (!folder().isDirectory() && !folder().mkdirs()) throw new IOException("COPY_FAILED");
+                if (target.exists() && !target.delete()) throw new IOException("COPY_FAILED");
+                if (!draft.renameTo(target)) throw new IOException("COPY_FAILED");
+                JSObject result = new JSObject();
+                result.put("id", OUTGOING);
+                call.resolve(result);
+            } else {
+                call.resolve(importPdf(Uri.fromFile(draft)));
+            }
+        } catch (Exception e) {
+            call.reject("COPY_FAILED");
+        } finally {
+            draft.delete();
+        }
+    }
+
     private String authority() {
         return getContext().getPackageName() + ".fileprovider";
     }
@@ -290,7 +392,7 @@ public class PdfImportPlugin extends Plugin {
     }
 
     private File fileFor(String id) {
-        return id != null && id.matches("[0-9a-f]{64}") ? new File(folder(), id + ".pdf") : null;
+        return id != null && (id.equals(OUTGOING) || id.matches("[0-9a-f]{64}")) ? new File(folder(), id + ".pdf") : null;
     }
 
     private JSObject importPdf(Uri uri) throws Exception {

@@ -12,6 +12,9 @@ PDF Taseur garde vos PDF à portée de main et les rouvre exactement là où vou
 - Reprise automatique à la dernière page lue
 - Favoris et marque-pages
 - Recherche dans le texte
+- Surligneur, stylo, texte et gomme
+- Fusion de plusieurs PDF, extraction de pages
+- Scan de documents papier avec l'appareil photo
 - Partage, impression et enregistrement d'une copie
 - Zoom à deux doigts ou par double appui
 - En français et en anglais
@@ -20,6 +23,6 @@ Gratuit, sans publicité et sans compte. Vos fichiers restent sur votre téléph
 
 **Short description (EN)**: Your PDFs, on the page where you left them. Offline, no account.
 
-**Sécurité des données** : aucune donnée collectée, aucune donnée partagée.
+**Sécurité des données** : l'application ne collecte rien elle-même, mais le scanner ML Kit de Google peut transmettre des données techniques (appareil, diagnostics). À déclarer d'après la documentation de Google avant l'envoi.
 **Catégorie** : Productivité
 **Règles de confidentialité** : mettre en ligne `docs/confidentialite.html` après avoir complété la date et l'adresse e-mail.

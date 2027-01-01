@@ -3,6 +3,8 @@ import { pdfjs, openPdf } from './pdf.js';
 import * as store from './store.js';
 import * as files from './files.js';
 import * as actions from './actions.js';
+import * as annotate from './annotate.js';
+import { paint } from './tools.js';
 import { t } from './i18n.js';
 import { $, icon, setIcon, sheet, ask, toast } from './ui.js';
 
@@ -62,7 +64,7 @@ function syncBar() {
 function labels() {
   setIcon($('back'), 'back', t('back')); setIcon($('findBtn'), 'search', t('find'));
   setIcon($('favBtn'), 'star', t(cur.fav ? 'favDel' : 'favAdd'), cur.fav);
-  setIcon($('marksBtn'), 'marks', t('marks')); setIcon($('moreBtn'), 'more', t('opts'));
+  setIcon($('marksBtn'), 'marks', t('marks')); setIcon($('moreBtn'), 'more', t('opts')); setIcon($('annotBtn'), 'ink', t('annot'));
   setIcon($('findPrev'), 'up', t('prev')); setIcon($('findNext'), 'down', t('next')); setIcon($('findClose'), 'x', t('close'));
   $('findInput').placeholder = t('findPh'); $('findInput').setAttribute('aria-label', t('findPh'));
   $('slider').setAttribute('aria-label', t('slider'));
@@ -88,12 +90,8 @@ bus.on('updateviewarea', ({ location }) => {
 
 async function makeThumb(doc, id) {
   try {
-    const page = await doc.getPage(1);
-    const vp = page.getViewport({ scale: 440 / page.getViewport({ scale: 1 }).width });
-    const c = document.createElement('canvas');
-    c.width = 440; c.height = Math.min(Math.round(vp.height), 640);
-    await page.render({ canvas: c, viewport: vp, background: '#fff' }).promise;
-    if (store.find(id)) await store.setThumb(id, c.toDataURL('image/jpeg', 0.75));
+    const img = await paint(doc, 1, 440, 640);
+    if (store.find(id)) await store.setThumb(id, img);
   } catch { /* sans vignette, la liste reste utilisable */ }
 }
 
@@ -104,6 +102,7 @@ export async function open(id) {
   ready = touched = false;
   $('home').hidden = true; $('reader').hidden = false; $('loading').hidden = false;
   menus(false);
+  annotate.load(id);
   $('docName').textContent = cur.name;
   labels(); syncBar();
   try {
@@ -138,6 +137,7 @@ export async function close(leave = true) {
   session++;
   flush();
   clearTimeout(tapTimer);
+  annotate.stop(); annotate.load(null);
   menus(false, true);
   cur = null; ready = false; pdf = null;
   const old = task; task = null;
@@ -201,9 +201,11 @@ bus.on('updatefindcontrolstate', count);
 
 // Zoom : pincement et double appui
 const spread = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+let mid = null;
+const middle = (e) => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2];
 let pinch = 0, lastTap = 0, tapAt = null, downAt = 0, lastTouch = 0, selecting = false, tapTimer;
 // Un toucher simple attend de savoir s'il est suivi d'un second (zoom).
-const toggle = () => { if (cur && $('findBar').hidden) menus(bare()); };
+const toggle = () => { if (cur && !annotate.active() && $('findBar').hidden) menus(bare()); };
 function zoom(f, x, y) {
   const s = viewer.currentScale;
   const base = box.clientWidth / (viewer.getPageView(viewer.currentPageNumber - 1).viewport.width / s);
@@ -214,6 +216,18 @@ function zoom(f, x, y) {
 }
 function touch(e) {
   touched = true;
+  if (annotate.active()) { // un doigt annote (annotate.js), deux doigts déplacent et zooment
+    if (e.cancelable) e.preventDefault();
+    lastTouch = e.timeStamp; lastTap = 0; tapAt = null;
+    if (e.touches.length !== 2) { pinch = 0; return; }
+    const m = middle(e), d = spread(e);
+    if (e.type === 'touchmove' && pinch) {
+      box.scrollBy(mid[0] - m[0], mid[1] - m[1]);
+      if (Math.abs(d / pinch - 1) >= 0.02) { zoom(d / pinch, ...m); pinch = d; }
+    } else pinch = d;
+    mid = m;
+    return;
+  }
   if (e.type === 'touchstart') { downAt = e.timeStamp; selecting = !getSelection().isCollapsed; clearTimeout(tapTimer); pinch = e.touches.length === 2 ? spread(e) : 0; if (e.touches.length === 1) tapAt = [e.touches[0].clientX, e.touches[0].clientY]; else tapAt = null; return; }
   if (e.type === 'touchmove') {
     if (tapAt && Math.hypot(e.touches[0].clientX - tapAt[0], e.touches[0].clientY - tapAt[1]) > 12) tapAt = null;
@@ -255,7 +269,16 @@ export function init(exit) {
   $('moreBtn').onclick = async () => {
     if (!pdf) return;
     const d = cur;
-    actions.run(await sheet(`<h3></h3><div class="menu">${actions.items()}</div>`, (el) => { el.querySelector('h3').textContent = d.name; }), d);
+    const v = await sheet(`<h3></h3><div class="menu">${actions.items()}</div>`, (el) => { el.querySelector('h3').textContent = d.name; });
+    actions.run(v, d);
+  };
+  annotate.init({ viewer, bus, box, onLeave: () => { if (cur) menus(true); } });
+  $('annotBtn').onclick = async () => {
+    if (!pdf) return;
+    const doc = pdf, { info } = await doc.getMetadata();
+    if (doc !== pdf) return;
+    if (cur.locked || info.EncryptFilterName) { toast(t('errLocked')); return; }
+    menus(false); annotate.start();
   };
   $('slider').oninput = () => { touched = true; if (pdf) viewer.currentPageNumber = Number($('slider').value); };
   $('pageBtn').onclick = async () => {
@@ -282,6 +305,6 @@ export function init(exit) {
 export const isOpen = () => Boolean(cur);
 export function back() {
   if (!cur) return false;
-  if (!closeFind()) close();
+  if (!annotate.stop() && !closeFind()) close();
   return true;
 }
